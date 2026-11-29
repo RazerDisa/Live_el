@@ -138,7 +138,7 @@ buyer.owned=['scarf'];buyer.style='scarf';
 assert.match(send('buyer','!style owned'), /Магический фонарик/);
 assert.equal(buyer.style,'lantern');
 
-for (const [id, word] of Object.entries({fire:'огонь',water:'вода',nature:'лес',air:'воздух',thunder:'гроза',ice:'лед',cosmic:'космос',fairy:'фейри',psychic:'мистика'})) {
+for (const [id, word] of Object.entries({fire:'огонь',water:'вода',nature:'лес',air:'воздух',thunder:'гроза',ice:'лед',cosmic:'космос',fairy:'фейри',mystic:'мистика'})) {
   send('viewer','!питомец '+word);
   assert.equal(data.viewer.type,id);
   send('viewer','!pet '+types[id][0]);
@@ -192,7 +192,15 @@ assert.deepEqual(roster[1], {login:'Live_EL', type:'royal', gold:21});
 assert.equal(roster[2].type, 'water');
 assert.equal(normalize(roster), false);
 send('reader', '!питомец royal');
-assert.equal(data.reader.type, 'psychic');
+assert.equal(data.reader.type, 'mystic');
+for (const spelling of ['mystic','psychic','мистика','Мистический']) {
+  send('reader', '!pet fire');
+  send('reader', '!pet ' + spelling);
+  assert.equal(data.reader.type, 'mystic');
+}
+const legacyMystic = {login:'reader',type:'psychic',gold:21,xp:123,style:'aura'};
+assert.equal(normalize({reader:legacyMystic}), true);
+assert.deepEqual(legacyMystic, {login:'reader',type:'mystic',gold:21,xp:123,style:'aura'});
 
 const initial=data.viewer.gold, other=data.buyer.gold;
 send('viewer','!перевести @buyer 10');
@@ -272,3 +280,47 @@ assert.equal(sleepGame.raidRoster().size,0);
 sleepGame.requestMotion(sleeper,'jump',Date.now());
 assert.equal(sleepGame.raidRoster().get('sleeper'),7);
 console.log('Sleep artwork, inactivity protection, raid exclusion and waking passed.');
+
+// Start a real raid, damage the boss, then change the live roster in both directions.
+const raidGame = runInNewContext(
+  between(html,'const ACTIVE_MS=', 'const JUMP_MS=') +
+  '\n({action,syncRaid,state:()=>boss,dirty:()=>{rosterDirty=true}})', {
+    ...sleepTest, boss:null, rosterDirty:true, notifyRaid:noop, updateRaidBossAppearance:noop,
+    selectRaidBoss:()=>({name:'Дракон'}), raidBossEntrance:noop, raidBossOutro:noop, bossText:noop,
+    announce:noop, raidDamage:d=>d.hit
+  }
+);
+const addFighter = (id,hit,sleep=false) => sleepPets.set(id,{id,last:Date.now(),el:{isConnected:true},d:{hit},sleep});
+sleepPets.clear();
+addFighter('first',7);
+addFighter('sleepy',20,true);
+raidGame.action('raid');
+const raid = raidGame.state();
+assert.equal(raid.max,490);
+raid.damage=100;
+raid.hp=390;
+function checkRoster(expected) {
+  raidGame.dirty();
+  raidGame.syncRaid();
+  assert.deepEqual([...raid.roster.keys()],expected);
+  assert.deepEqual([raid.hp,raid.max,raid.damage],[390,490,100]);
+}
+sleepPets.get('sleepy').sleep=false;
+checkRoster(['first','sleepy']);
+addFighter('late',31);
+checkRoster(['first','sleepy','late']);
+sleepPets.get('late').d.hit++;
+checkRoster(['first','sleepy','late']);
+assert.equal(raid.roster.get('late'),32);
+sleepPets.get('first').sleep=true;
+sleepPets.delete('late');
+checkRoster(['sleepy']);
+sleepPets.get('sleepy').sleep=true;
+raidGame.dirty();raidGame.syncRaid();
+assert.equal(raidGame.state(),null);
+raidGame.action('raid');
+assert.equal(raidGame.state(),null);
+addFighter('next',13);
+raidGame.action('raid');
+assert.equal(raidGame.state().max,910);
+console.log('Boss HP fixed across wakes, joins, level changes, sleeps and departures. New encounters scale independently.');

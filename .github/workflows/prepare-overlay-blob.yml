@@ -1,4 +1,4 @@
-name: Verify wake command
+name: Verify fixed raid HP and Mystic
 on:
   push:
     branches: [prepare/overlay-update-2026-11-21-fa7201f]
@@ -10,20 +10,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - name: Assemble and verify the wake command
+      - name: Assemble and verify the familiars overlay
         run: |
           set -euo pipefail
-          python3 .github/wake-prep/apply.py
+          python3 .github/fixed-raid-prep/apply.py
           node .github/scripts/test_familiar_commands.mjs
           node .github/scripts/test_quests.mjs
           python3 .github/scripts/update_versions.py
-          test "$(git hash-object .github/scripts/test_familiar_commands.mjs)" = "53ccfe9909b668346e099a2953f69e164f08b420"
-          test "$(git hash-object chat.html)" = "e6e803a779dd2982b71531e10521ff725b99baf3"
-          test "$(git hash-object familiars.html)" = "3a390f3837a3c3087b732d6048794393377b9bcd"
-          test "$(git hash-object version.json)" = "278b6672e885c2a6ea2574ca68982e8321d129a2"
-          git add -- familiars.html chat.html version.json
+          test "$(git hash-object .github/scripts/test_familiar_commands.mjs)" = "3ae2da90fd21c3451a41ad6d660f79ed7ab11b64"
+          test "$(git hash-object familiars.html)" = "2c153edbd605b738ac561bf84b9693ef23ab61fa"
+          test "$(git hash-object version.json)" = "b888810da0eff18099a81cda313b5b6fb8bc4162"
+          git add -- familiars.html version.json
           git diff --cached --check
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Assemble verified familiar wake command'
+          git commit -m 'Assemble verified fixed raid HP and Mystic update'
           git push origin HEAD:refs/heads/prepare/overlay-update-2026-11-21-fa7201f
