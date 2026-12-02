@@ -32,7 +32,7 @@ const familiarCommands = new Set([
   '!справка', '!питомец', '!мойфамильяр', '!прыжок', '!сердце', '!стиль', '!статистика', '!перевести',
   '!общийтанец', '!общаяатака', '!задатьуровень', '!выдатьзолото',
   '!elgame', '!pet', '!mypet', '!jump', '!sleep', '!спать', '!wake', '!проснуться', '!heart', '!dance', '!танец',
-  '!quest', '!квест',
+  '!quest', '!квест', '!маяк', '!beacon', '!лунныйголос', '!moonvote',
   '!attack', '!атака', '!ulta', '!ульта', '!feed', '!покормить',
   '!style', '!stats', '!pay', '!boss', '!босс', '!danceall', '!attackall', '!setlevel', '!addgold'
 ]);
@@ -71,7 +71,7 @@ function isFamiliarReply(login,message,tags={}){
  const sender=botName(login);
  const fromGameBot=sender===channel || sender==='live_el' || sender===familiarBotLogin;
  // A separately hosted chat overlay may not share the game bot's saved login.
- if ((fromGameBot || !familiarBotLogin) && content.startsWith('📜 Квест · ')) return true;
+ if ((fromGameBot || !familiarBotLogin) && (content.startsWith('📜 Квест · ') || content.startsWith('🔮 Лунный маяк · '))) return true;
  if (mention && (fromGameBot || !familiarBotLogin) && (shopNotice.test(content) || /^🐾 Твой фамильяр (?:проснулся|уже бодрствует)\.$/u.test(content) || content.startsWith('🐾 Твой фамильяр — ') || content.startsWith('🌙 Твой фамильяр — Лунный хранитель.'))) return true;
  // Public raid notices have no recipient or Twitch reply metadata.
  if ((fromGameBot || !familiarBotLogin) && /^(?:⚔ Начался рейд! Босс — «[^»]+»\. В бой! !атака или !ульта\.|🏆 Рейд завершён! Босс «[^»]+» повержен! Награда участникам — (?:40 золота и 65 XP|35 золота и 60 XP)\.|⌛ Рейд завершён\. Босс «[^»]+» не был повержен\. (?:Время рейда истекло|В бою не осталось фамильяров)\.)$/u.test(body)) return true;
@@ -173,7 +173,7 @@ function connect(){
  ws.onclose=()=>{clearInterval(watchdog);if(generation!==connectionGeneration)return;activeSocket=null;perfStats.reconnects++;if(!reconnectTimer)reconnectTimer=setTimeout(()=>{reconnectTimer=0;connect()},5000)};
 }
 if(q.get('demo')==='1'){const demo=[['Live_El','Добро пожаловать, мои котята! 💙',{badges:'broadcaster/1'}],['Каспер','Рыцари, встречаем гостей! ✨',{badges:'moderator/1'}],['Котёнок','Всем уютного стрима! 🐾',{}],['Matvey','Мяу! ❤️',{badges:'vip/1'}],['Лунный котик','Мяу! Я снова с вами 💜',{badges:'subscriber/1'}]];demo.forEach((a,i)=>setTimeout(()=>add(...a),i*650))}else if(/^[a-z0-9_]{1,25}$/.test(channel))connect();
-</script><script id="live-el-auto-updater" data-project="chat" data-version="2c529790651592c2">
+</script><script id="live-el-auto-updater" data-project="chat" data-version="0aa87390e4779268">
 (() => {
   'use strict';
 
