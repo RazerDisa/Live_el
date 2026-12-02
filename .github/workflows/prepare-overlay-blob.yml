@@ -1,0 +1,28 @@
+name: Verify Moon Beacon voting and rewards
+on:
+  push:
+    branches: ['prepare/overlay-update-2026-11-21-fa7201f']
+    paths: ['.github/workflows/prepare-overlay-blob.yml']
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Rebuild and verify both overlays
+        run: |
+          python3 .github/beacon-prep/apply.py
+          node .github/scripts/test_quests.mjs
+          node .github/scripts/test_familiar_commands.mjs
+          python3 .github/scripts/update_versions.py
+          test "$(git hash-object .github/scripts/test_familiar_commands.mjs)" = "1f8075b9f535b2ae70583a6aa46a66b5aa8e3238"
+          test "$(git hash-object chat.html)" = "8d5f5542660ac38d35ed2a7800a3763778f457f5"
+          test "$(git hash-object familiars.html)" = "9a930766f05ec5de06a3655af77a514a425dd0c4"
+          test "$(git hash-object version.json)" = "576c7cf518ae7f83e58d5274a5d87b7b2df30adb"
+          git add -- familiars.html chat.html version.json
+          git diff --cached --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Assemble verified Moon Beacon overlays'
+          git push origin HEAD:refs/heads/prepare/overlay-update-2026-11-21-fa7201f
