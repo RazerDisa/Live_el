@@ -324,3 +324,70 @@ addFighter('next',13);
 raidGame.action('raid');
 assert.equal(raidGame.state().max,910);
 console.log('Boss HP fixed across wakes, joins, level changes, sleeps and departures. New encounters scale independently.');
+
+// Test the live command path, pending chat delivery, saved terms and boss selection.
+const beaconGame = createContext({
+  ...context, demo:false, admin:false, liveWriter:true, chatReady:true, chatSocket:{readyState:1},
+  setTimeout:()=>1, clearTimeout:noop, render:noop, flushSave:noop,
+  localStorage:{getItem:()=>null,setItem:noop}, channel:'live_el', key:'test', bc:{postMessage:noop},
+  enqueueTwitchReply:item=>outbox.push(item), notifyRaid:line=>broadcasts.push(line),
+  sendTwitchLine:(_socket,line)=>broadcasts.push(line)
+});
+const outbox=[], broadcasts=[];
+const gameBosses=['Дракон','Волк','Огонёк','Королева'].map(name=>({name}));
+beaconGame.RAID_BOSS_TYPES=gameBosses;
+runInContext(source + '\n' +
+  between(html,'<script id="moon-beacon">','</script>',false) +
+  between(html,'let beaconTimer =','function adoptSavedRoster') +
+  between(html,'function selectRaidBoss(', 'function updateRaidBossAppearance') +
+  '\nlet lastRaidBossType=0;',beaconGame);
+function beaconCommand(id,command,messageId) {
+  now+=1600;
+  spawn(id,id).d.last=now;
+  runInContext('chat',beaconGame)(id,id,command,'',false,id,messageId);
+}
+const keeper=spawn('donor','donor');
+keeper.d.gold=300;
+beaconCommand('donor','!маяк 301 лишнее','invalid');
+assert.equal(keeper.d.gold,300);
+beaconCommand('donor','!BEACON 10','first-gift');
+beaconCommand('donor','!маяк 10','first-gift');
+assert.equal(keeper.d.gold,290);
+beaconCommand('donor','!маяк 500','finish');
+assert.equal(keeper.d.gold,0);
+const state=()=>JSON.parse(runInContext('JSON.stringify(beacon)',beaconGame));
+assert.equal(state().total,300);
+assert.equal(state().deadline,0);
+assert.equal(new Set(state().choices).size,2);
+assert.ok(!state().choices.includes('Дракон'));
+assert.equal(runInContext('selectRaidBoss()',beaconGame),null);
+assert.equal(outbox.length,1);
+now+=40000;
+outbox.shift().deliver();
+assert.equal(state().deadline,now+30000);
+assert.ok(broadcasts.at(-1).includes('30 с.'));
+const v=spawn('voter','voter'), gold=v.d.gold;
+beaconCommand('voter','!лунныйголос 2','vote');
+beaconCommand('voter','!moonvote 1','repeat-vote');
+assert.deepEqual(state().votes,{'u:voter':2});
+assert.equal(v.d.gold,gold);
+runInContext('beacon=unpackRoster(JSON.parse(JSON.stringify(packRoster({},beacon)))).state',beaconGame);
+now=state().deadline;
+runInContext('syncBeacon()',beaconGame);
+const chosen=state().choices[1];
+assert.equal(state().winner,chosen);
+assert.ok(filter.isFamiliarReply('separate_bot',broadcasts.at(-1)));
+assert.ok(filter.isFamiliarReply('separate_bot','@voter, '+replies.at(-1)));
+assert.equal(filter.isFamiliarCommandMessage('Мне понравился маяк'),false);
+assert.equal(runInContext('selectRaidBoss().name',beaconGame),chosen);
+assert.equal(state().total,0);
+assert.ok(state().recent.includes('finish'));
+assert.notEqual(runInContext('selectRaidBoss().name',beaconGame),chosen);
+assert.ok(runInContext('moonBeacon.valid(unpackRoster({}).state,[])',beaconGame));
+for (const votes of [{},{'u:a':1,'u:b':2}]) {
+  const tie={...state(),total:300,choices:['А','Б'],deadline:now,votes};
+  beaconGame.tie=tie;
+  assert.match(runInContext('moonBeacon.finish(tie,Date.now(),()=>0.99)',beaconGame),/жребий/);
+  assert.equal(tie.winner,'Б');
+}
+console.log('Moon Beacon deposits, duplicate messages, vote delivery and deadline, save restoration, filters, draws and raid selection passed.');
