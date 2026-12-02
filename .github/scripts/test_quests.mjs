@@ -140,8 +140,8 @@ console.log('90 quests: level-based rank odds, independent draws, deadlines, res
 
 // Replay the two reported quests from their offers through payment or loss.
 for (const example of [
-  {id:'mice', rolls:[0, 0.35], deposit:'1 золото', reward:'8 золота и 32 XP', won:false},
-  {id:'vane', rolls:[0.8, 0.25], deposit:'3 золота', reward:'21 золото и 34 XP', won:true}
+  {id:'mice', rolls:[0, 0.35], deposit:'1 золото', reward:'9 золота и 35 XP', won:false},
+  {id:'vane', rolls:[0.8, 0.25], deposit:'3 золота', reward:'23 золота и 37 XP', won:true}
 ]) {
   const d = player();
   game.command(d, '', 1, start, '', () => example.rolls.shift());
@@ -158,9 +158,26 @@ for (const example of [
   deliver(d, start + 2);
   assert.ok(game.advance(d, offer.due));
   assert.ok(d.questBook.notes[0].text.includes(example.won
-    ? 'Награда — 21 золото и 34 XP. Залог возвращён.'
+    ? 'Награда — 23 золота и 37 XP. Залог возвращён.'
     : 'Штраф — 1 золото из залога. Опыт сохранён.'));
-  assert.equal(d.gold, example.won ? 1021 : 999);
+  assert.equal(d.gold, example.won ? 1023 : 999);
+}
+
+// An outstanding offer from the previous release pays its quoted terms after reload.
+{
+  const d = player();
+  const rolls = [0.8, 0.25];
+  game.command(d, '', 1, start, '', () => rolls.shift());
+  deliver(d, start);
+  Object.assign(d.questBook.current, {gold:21, xp:34, fee:3});
+  const saved = reload(d);
+  request(saved, 'accept', start + 1, 0);
+  assert.equal(saved.gold, 997);
+  const active = reload(saved);
+  game.advance(active, active.questBook.current.due);
+  assert.equal(active.gold, 1021);
+  assert.equal(active.xp, 34);
+  assert.ok(active.questBook.notes.at(-1).text.includes('Награда — 21 золото и 34 XP.'));
 }
 
 // Only the wording of a stored notice changes when it is delivered after an update.
