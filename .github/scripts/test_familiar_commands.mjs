@@ -391,3 +391,49 @@ for (const votes of [{},{'u:a':1,'u:b':2}]) {
   assert.equal(tie.winner,'Б');
 }
 console.log('Moon Beacon deposits, duplicate messages, vote delivery and deadline, save restoration, filters, draws and raid selection passed.');
+
+// Exercise personal chronicles through the same command dispatcher as Twitch.
+context.liveWriter = true;
+context.flushSave = noop;
+const reader = spawn('archivist','archivist');
+reader.sleep = true;
+reader.d.questBook = {current:{phase:'active'}};
+reader.d.gold = 240;
+assert.ok(send('archivist','!летопись').includes('архив 0/4'));
+for (const [ru,en] of [['архив','archive'],['сад','garden'],['башня','tower']]) {
+  const pages = [];
+  for (let i=1;i<=4;i++) {
+    const id = en+i, before = reader.d.gold;
+    now+=2000;reader.d.last=now;
+    dispatch('archivist','archivist','!исследовать '+ru,'',false,'archivist',id);
+    const line=replies.at(-1);
+    assert.ok(line.includes(i+'/4.'));
+    assert.ok(filter.isFamiliarReply('game_bot','@archivist, '+line));
+    assert.ok(Buffer.byteLength('@reply-parent-msg-id='+'a'.repeat(36)+' PRIVMSG #live_el :@'+'a'.repeat(25)+', '+line+'\r\n')<=512);
+    assert.equal(reader.d.gold,before-20);
+    pages.push(line);
+    if(i===1 && en==='archive') assert.match(line,/Первым хранителем.*лунный шелестун Ильви/);
+    now+=2000;reader.d.last=now;
+    dispatch('archivist','archivist','!explore '+en,'',false,'archivist',id);
+    assert.equal(reader.d.gold,before-20);
+    reader.d.chronicle=JSON.parse(JSON.stringify(reader.d.chronicle));
+  }
+  assert.equal(new Set(pages).size,4);
+  const gold=reader.d.gold;
+  assert.match(send('archivist','!explore '+en),/все страницы/);
+  pages.forEach((v,i)=>assert.equal(send('archivist','!chronicle '+en+' '+(i+1)),v));
+  assert.equal(reader.d.gold,gold);
+}
+assert.equal(reader.sleep,true);
+assert.equal(reader.d.questBook.current.phase,'active');
+assert.equal(reader.d.gold,0);
+const otherReader=spawn('otherreader','otherreader');
+otherReader.d.gold=19;
+assert.match(send('otherreader','!летопись архив 1'),/ещё не открыта/);
+assert.match(send('otherreader','!исследовать сад'),/нужно 20/);
+assert.equal(otherReader.d.gold,19);
+assert.equal(otherReader.d.chronicle,undefined);
+assert.equal(runInContext('validChronicle(undefined)',context),true);
+assert.equal(runInContext('validChronicle({garden:[1]})',context),false);
+assert.ok(send('otherreader','!справка летопись').includes('сад/garden'));
+console.log('Chronicle: twelve elf-lore pages, per-viewer balances, free reading, no duplicate charges and filtered replies passed.');
