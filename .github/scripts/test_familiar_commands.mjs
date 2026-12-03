@@ -398,27 +398,27 @@ context.flushSave = noop;
 const reader = spawn('archivist','archivist');
 reader.sleep = true;
 reader.d.questBook = {current:{phase:'active'}};
-reader.d.gold = 240;
-assert.ok(send('archivist','!летопись').includes('архив 0/4'));
-for (const [ru,en] of [['архив','archive'],['сад','garden'],['башня','tower']]) {
+reader.d.gold = 2400;
+assert.ok(send('archivist','!летопись').includes('архив 0/8'));
+for (const [ru,en] of [['архив','archive'],['сад','garden'],['башня','tower'],['озеро','lake'],['кузня','forge'],['роща','grove']]) {
   const pages = [];
-  for (let i=1;i<=4;i++) {
+  for (let i=1;i<=8;i++) {
     const id = en+i, before = reader.d.gold;
     now+=2000;reader.d.last=now;
     dispatch('archivist','archivist','!исследовать '+ru,'',false,'archivist',id);
     const line=replies.at(-1);
-    assert.ok(line.includes(i+'/4.'));
+    assert.ok(line.includes(i+'/8.'));
     assert.ok(filter.isFamiliarReply('game_bot','@archivist, '+line));
     assert.ok(Buffer.byteLength('@reply-parent-msg-id='+'a'.repeat(36)+' PRIVMSG #live_el :@'+'a'.repeat(25)+', '+line+'\r\n')<=512);
-    assert.equal(reader.d.gold,before-20);
+    assert.equal(reader.d.gold,before-50);
     pages.push(line);
     if(i===1 && en==='archive') assert.match(line,/Первым хранителем.*лунный шелестун Ильви/);
     now+=2000;reader.d.last=now;
     dispatch('archivist','archivist','!explore '+en,'',false,'archivist',id);
-    assert.equal(reader.d.gold,before-20);
+    assert.equal(reader.d.gold,before-50);
     reader.d.chronicle=JSON.parse(JSON.stringify(reader.d.chronicle));
   }
-  assert.equal(new Set(pages).size,4);
+  assert.equal(new Set(pages).size,8);
   const gold=reader.d.gold;
   assert.match(send('archivist','!explore '+en),/все страницы/);
   pages.forEach((v,i)=>assert.equal(send('archivist','!chronicle '+en+' '+(i+1)),v));
@@ -428,12 +428,29 @@ assert.equal(reader.sleep,true);
 assert.equal(reader.d.questBook.current.phase,'active');
 assert.equal(reader.d.gold,0);
 const otherReader=spawn('otherreader','otherreader');
-otherReader.d.gold=19;
+otherReader.d.gold=49;
 assert.match(send('otherreader','!летопись архив 1'),/ещё не открыта/);
-assert.match(send('otherreader','!исследовать сад'),/нужно 20/);
-assert.equal(otherReader.d.gold,19);
+assert.match(send('otherreader','!исследовать сад'),/нужно 50/);
+assert.equal(otherReader.d.gold,49);
 assert.equal(otherReader.d.chronicle,undefined);
 assert.equal(runInContext('validChronicle(undefined)',context),true);
 assert.equal(runInContext('validChronicle({garden:[1]})',context),false);
 assert.ok(send('otherreader','!справка летопись').includes('сад/garden'));
-console.log('Chronicle: twelve elf-lore pages, per-viewer balances, free reading, no duplicate charges and filtered replies passed.');
+// Original four-page saves keep their receipts and continue with page five.
+const returning = spawn('returning','returning');
+returning.d.gold = 50;
+returning.d.chronicle = {archive:['one','two','three','four']};
+assert.ok(runInContext('validChronicle(data.returning.chronicle)',context));
+assert.match(send('returning','!летопись архив 4'),/пятнышко воска/);
+assert.match(send('returning','!исследовать архив'),/5\/8.*дорожную книгу/);
+assert.equal(returning.d.gold,0);
+assert.deepEqual(returning.d.chronicle.archive.slice(0,4),['one','two','three','four']);
+const progress=send('returning','!летопись');
+assert.match(progress,/архив 5\/8.*озеро 0\/8.*роща 0\/8.*50 золота/);
+const guide=send('returning','!справка летопись');
+assert.match(guide,/50 золота.*озеро\/lake.*кузня\/forge.*роща\/grove/);
+for (const text of [guide,progress]) {
+  const irc='@reply-parent-msg-id='+'a'.repeat(36)+' PRIVMSG #live_el :@'+'a'.repeat(25)+', ';
+  assert.ok(Buffer.byteLength(irc+text+'\r\n')<=512);
+}
+console.log('Chronicle: 48 elf-lore pages, per-viewer balances, free reading, no duplicate charges and filtered replies passed.');

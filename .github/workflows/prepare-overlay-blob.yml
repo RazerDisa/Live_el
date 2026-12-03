@@ -1,4 +1,4 @@
-name: Verify the Elven Chronicle
+name: Verify expanded Elven Chronicle
 on:
   push:
     branches: ['prepare/overlay-update-2026-11-21-fa7201f']
@@ -11,17 +11,16 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: |
-          python3 .github/chronicle-prep/apply.py
+          python3 .github/expanded-prep/apply.py
           node .github/scripts/test_quests.mjs
           node .github/scripts/test_familiar_commands.mjs
           python3 .github/scripts/update_versions.py
-          test "$(git hash-object .github/scripts/test_familiar_commands.mjs)" = "a1d8a9ea33c67ff356b015a356e7a2675ec76c19"
-          test "$(git hash-object chat.html)" = "f51e41d014862cfd48e81d233814ccdd8dc43cb6"
-          test "$(git hash-object familiars.html)" = "e377c6105cd8c0d1c9f8d939b6d0fa39fd18dc0e"
-          test "$(git hash-object version.json)" = "05f152915fec0f509747da651661a65e680cbc75"
-          git add -- chat.html familiars.html version.json
+          test "$(git hash-object .github/scripts/test_familiar_commands.mjs)" = "d4030ed4fdf353cc5be17fcc2b5bd02d5db91317"
+          test "$(git hash-object familiars.html)" = "bc87cd60bc910d4c15195b0df3d1681b256c3384"
+          test "$(git hash-object version.json)" = "aa19c7e508d207bbaeb8c5a5a1c035139eee30ed"
+          git add -- familiars.html version.json
           git diff --cached --check
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Assemble verified chronicle overlays'
+          git commit -m 'Assemble expanded chronicle overlay'
           git push origin HEAD:refs/heads/prepare/overlay-update-2026-11-21-fa7201f
