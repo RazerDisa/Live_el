@@ -27,7 +27,7 @@ const context = createContext({
   accessories, types, aliases, elements:{}, data, pets, demo:true, admin:false,
   Date:{now:()=>now}, spawn, isBot:()=>false,
   render:noop, persist:noop, fx:noop, pruneInactive:noop, syncRaid:noop,
-  commandReply:(_p, line)=>replies.push(line), requestMotion:(_p,kind)=>moves.push(kind),
+  showHelp:lines=>replies.push(...lines), commandReply:(_p, line)=>replies.push(line), requestMotion:(_p,kind)=>moves.push(kind),
   startElementalHeart:()=>moves.push('heart'), massDance:()=>{moves.push('all dance');return 1;},
   massAttack:()=>{moves.push('all attack');return 1;}, boss:{end:now+1e8}
 });
@@ -105,7 +105,8 @@ for (const text of ['Пора !проснуться', '!проснутьсяпо
 }
 assert.match(send('napper','!справка действия'), /!проснуться\/!wake/);
 const shopHelp = send('viewer','!стиль');
-assert.equal(shopHelp,send('viewer','!справка украшения'));
+send('viewer','!справка украшения');
+assert.equal(replies[0],shopHelp);
 for (const word of ['фонарик','крылья','аура']) assert.ok(shopHelp.includes(word));
 for (const [id, item] of Object.entries(accessories).filter(([,item])=>!item.area)) {
   const user='buyer', record=spawn(user,user).d;
@@ -497,3 +498,37 @@ for(const line of [bag,earned,...prizes.map(([,it])=>send('archivist','!стил
   assert.ok(Buffer.byteLength(irc+line+'\r\n')<=512);
 }
 console.log('All seven Chronicle rewards: descriptions, retroactive grants, final double unlock, filters and free equipment passed.');
+
+// Exercise the live Twitch reply path as well as demo rendering.
+context.demo = false;
+context.chatReady = true; context.authLogin = 'game_bot'; context.chatSocket = {readyState:1};
+const getGuide = message => {
+  send('guideviewer', message);
+  return [...replies];
+};
+const catalog = getGuide('!стиль награды');
+assert.equal(catalog.length,3);
+for (const variant of ['!STYLE rewards','!стиль награды \u{e0000}','!стиль на\u2063грады','!стиль\u{e0000} НАГРАДЫ','!стиль\u00a0награды\u034f']) {
+  assert.deepEqual(getGuide(variant),catalog);
+  assert.ok(filter.isFamiliarCommandMessage(variant));
+}
+for (const help of ['!справка украшения','!elgame style']) {
+  assert.deepEqual(getGuide(help),[shopHelp,...catalog]);
+}
+for (const line of [shopHelp,...catalog]) {
+  const full='@reply-parent-msg-id='+'a'.repeat(36)+' PRIVMSG #'+'a'.repeat(25)+' :@'+'a'.repeat(25)+', '+line+'\r\n';
+  assert.ok(Buffer.byteLength(full)<=512, Buffer.byteLength(full)+' bytes: '+line);
+  assert.ok(filter.isFamiliarReply('game_bot','@guideviewer, '+line));
+}
+const freeUser=spawn('freeviewer','freeviewer');freeUser.d.gold=0;
+freeUser.d.chronicle=JSON.parse(JSON.stringify(reader.d.chronicle));
+for (const [id,item] of prizes) {
+  assert.ok(catalog.some(line=>line.includes('!стиль '+item.keyword+' — ')));
+  for (let i=0;i<2;i++) {
+    assert.match(send('freeviewer','!стиль '+item.keyword+' \u{e0000}'),/Надето бесплатно/);
+    assert.equal(freeUser.d.style,id); assert.equal(freeUser.d.gold,0);
+    assert.match(send('otherreader','!стиль '+item.keyword),/Чтобы получить/);
+  }
+}
+assert.equal(getGuide('!стиль награды лишнее').length,1);
+console.log('Live style reward catalog, Unicode chat suffixes, ornament help, filters and all seven direct re-equips passed.');
