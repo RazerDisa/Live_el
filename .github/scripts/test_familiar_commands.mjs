@@ -107,7 +107,7 @@ assert.match(send('napper','!справка действия'), /!проснут
 const shopHelp = send('viewer','!стиль');
 assert.equal(shopHelp,send('viewer','!справка украшения'));
 for (const word of ['фонарик','крылья','аура']) assert.ok(shopHelp.includes(word));
-for (const [id, item] of Object.entries(accessories)) {
+for (const [id, item] of Object.entries(accessories).filter(([,item])=>!item.area)) {
   const user='buyer', record=spawn(user,user).d;
   const spelling = {lantern:'фонарик',wings:'крылья',aura:'аура'}[id] ?? item.name.toLowerCase();
   for (const [prefix, word] of [['!СТИЛЬ', spelling.toUpperCase()],['!style', item.name.replaceAll(' ', '   ')],['!стиль', id]]) {
@@ -406,8 +406,9 @@ for (const [ru,en] of [['архив','archive'],['сад','garden'],['башня
     const id = en+i, before = reader.d.gold;
     now+=2000;reader.d.last=now;
     dispatch('archivist','archivist','!исследовать '+ru,'',false,'archivist',id);
-    const line=replies.at(-1);
-    assert.ok(line.includes(i+'/8.'));
+    const line=replies.findLast(text=>text.includes(i+'/8.'));
+    assert.ok(line);
+    if (i===8) assert.match(replies.at(-1),/Новые украшения/);
     assert.ok(filter.isFamiliarReply('game_bot','@archivist, '+line));
     assert.ok(Buffer.byteLength('@reply-parent-msg-id='+'a'.repeat(36)+' PRIVMSG #live_el :@'+'a'.repeat(25)+', '+line+'\r\n')<=512);
     assert.equal(reader.d.gold,before-50);
@@ -454,3 +455,45 @@ for (const text of [guide,progress]) {
   assert.ok(Buffer.byteLength(irc+text+'\r\n')<=512);
 }
 console.log('Chronicle: 48 elf-lore pages, per-viewer balances, free reading, no duplicate charges and filtered replies passed.');
+
+// Earned gear is permanent. Migrate inactive saves and grant the last two prizes together.
+const prizes = Object.entries(accessories).filter(([,item])=>item.area);
+assert.equal(prizes.length,7);
+for (const [id,item] of prizes) {
+  assert.ok(reader.d.owned.includes(id));
+  assert.ok(item.image.startsWith('data:image/webp;base64,'));
+  const description=send('otherreader','!стиль описание '+item.keyword);
+  assert.ok(description.includes(item.description));
+  assert.ok(filter.isFamiliarReply('game_bot','@otherreader, '+description));
+  assert.match(send('otherreader','!стиль '+item.keyword),/Чтобы получить/);
+  assert.ok(!otherReader.d.owned.includes(id));
+  for (const command of ['!стиль инвентарь '+item.keyword,'!style owned '+id,'!стиль '+item.name]) {
+    assert.ok(send('archivist',command).includes('Надето бесплатно'));
+    assert.equal(reader.d.style,id); assert.equal(reader.d.gold,0);
+    send('archivist','!стиль снять');
+  }
+  assert.equal(reader.d.owned.filter(i=>i===id).length,1);
+}
+assert.ok(!send('archivist','!стиль').includes('гримуар 0'));
+const bag=send('archivist','!стиль инвентарь');
+assert.ok(prizes.every(([,item])=>bag.includes(item.keyword)));
+const archiveOnly={gold:0,style:'bow',owned:['bow'],chronicle:{archive:Array(8).fill('')}};
+assert.ok(runInContext('migrateChronicleRewards',context)({old:archiveOnly}));
+assert.equal(runInContext('migrateChronicleRewards',context)({old:archiveOnly}),false);
+assert.deepEqual(archiveOnly.owned,['bow','seal']);
+assert.equal(archiveOnly.style,'bow');
+const lastReader=spawn('lastreader','lastreader');
+lastReader.d.chronicle=JSON.parse(JSON.stringify(reader.d.chronicle));
+lastReader.d.chronicle.grove.pop();
+lastReader.d.gold=50;
+runInContext('migrateChronicleRewards',context)({old:lastReader.d});
+assert.equal(lastReader.d.owned.length,5);
+const earned=send('lastreader','!исследовать роща');
+assert.match(earned,/Рожки певчего вяза, Эльфийский гримуар/);
+assert.equal(lastReader.d.gold,0);
+assert.equal(lastReader.d.owned.length,7);
+for(const line of [bag,earned,...prizes.map(([,it])=>send('archivist','!стиль описание '+it.keyword))]) {
+  const irc='@reply-parent-msg-id='+'a'.repeat(36)+' PRIVMSG #live_el :@'+'a'.repeat(25)+', ';
+  assert.ok(Buffer.byteLength(irc+line+'\r\n')<=512);
+}
+console.log('All seven Chronicle rewards: descriptions, retroactive grants, final double unlock, filters and free equipment passed.');
