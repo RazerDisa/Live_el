@@ -22,7 +22,7 @@
 <p>!летопись / !chronicle — личные страницы зрителя. !исследовать / !explore и место (архив, сад, башня, озеро, кузня, роща) — следующая страница за 50 золота. !летопись сад 1 — читать бесплатно. За каждую изученную область — украшение, за всю летопись — эльфийский гримуар.</p>
 <p>!маяк / !beacon — общий сбор 300 золота. !маяк 10 — внести вклад. После сбора у чата 30 секунд на выбор следующего босса. !лунныйголос / !moonvote 1 или 2 — один голос на зрителя.</p>
 <p>!квест / !quest — получить задание. !беру / !qtake — принять, !пас / !qskip — отклонить. На первом уровне шанс получить G или F — 93%. С каждым уровнем сложные ранги выпадают чаще. Задания могут повторяться подряд. Подробнее — !справка квесты.</p>
-<p>!стиль / !style — магазин. Для покупки напиши, например, !стиль фонарик. Названия — корона/crown, кристалл/crystal, бантик/bow, цилиндр/hat, венок/wreath, нимб/halo, фонарик/lantern, крылья/wings, доспехи/armor, аура/aura. !стиль снять / !style none — снять, !стиль инвентарь / !style owned — открыть инвентарь. !стиль награды — список наград. Магазинные предметы платные при каждом надевании. Награды летописи надеваются бесплатно: !стиль печать, !стиль ветвь, !стиль пелерина, !стиль жемчужина, !стиль наруч, !стиль рожки, !стиль гримуар. !справка украшения — описания и условия. !стиль описание гримуар — описание награды.</p>
+<p>!стиль / !style — магазин. Для покупки напиши, например, !стиль фонарик. Названия — корона/crown, кристалл/crystal, бантик/bow, цилиндр/hat, венок/wreath, нимб/halo, фонарик/lantern, крылья/wings, доспехи/armor, аура/aura. !стиль снять / !style none — снять, !стиль инвентарь / !style owned — открыть инвентарь. Награды летописи — !стиль награды. Магазинные предметы платные при каждом надевании. Награды летописи надеваются бесплатно: !стиль печать, !стиль ветвь, !стиль пелерина, !стиль жемчужина, !стиль наруч, !стиль рожки, !стиль гримуар. !справка украшения — цены и команды магазина. !стиль описание гримуар — описание награды.</p>
 <p>!статистика / !stats — о себе, !статистика @ник — о зрителе. !перевести @ник сумма / !pay @ник сумма — перевод золота без комиссии зрителю, который писал в чат. !атака / !attack и !ульта / !ulta — удары во время рейда.</p>
 <p>Для стримера и модераторов — !босс / !boss, !общийтанец / !danceall, !общаяатака / !attackall. Для KR4V3R и Live_El — !задатьуровень @ник 1–100 / !setlevel и !выдатьзолото @ник сумма / !addgold.</p></section></div><script id="moon-beacon">
 const moonBeacon = (() => {
@@ -683,8 +683,8 @@ const gameHelp = {
   pet: '🐾 !мойфамильяр или !mypet покажет имя стихии и описание твоего фамильяра. !питомец огонь или !pet fire сменит стихию. Варианты — огонь/fire, вода/water, лес/nature, воздух/air, гроза/thunder, лёд/ice, космос/cosmic, фейри/fairy, мистика/mystic.',
   actions: '🎭 !спать/!sleep — уснуть, !проснуться/!wake — встать. Спящий виден и пропускает рейд. Прыжок по дуге (!прыжок/!jump) и танец на 10 с (!танец/!dance) тоже будят. !сердце/!heart — стихийное сердце на 3,5 с. !квест → !беру или !пас.',
   stats: '💰 !статистика/!stats [@ник]. !квест, затем !беру / !пас. Ранги — !справка квесты. !покормить/!feed — 10 XP за 5 золота раз в 30 с. Чат — 5 XP + 1 золото в минуту. !перевести @ник сумма (!pay) — без комиссии тому, кто писал в чат. Целое от 1.',
-  style: '👑 !стиль фонарик или !style lantern — купить и надеть. Цены в золоте — ' + shopPrices +
-    '. !стиль инвентарь · !стиль награды.',
+  style: '👑 !стиль фонарик или !style lantern. Цены в золоте: ' + shopPrices +
+    '. !стиль снять · !стиль инвентарь. Награды летописи — !стиль награды.',
   boss: '⚔ !атака/!attack — урон 6 + уровень раз в 5 с. !ульта/!ulta — урон ×10 раз в 20 с. Максимум 100 уровней. HP босса при старте — 70 × суммарный урон активных бодрствующих фамильяров. Новые бойцы могут вступить в бой. Рейд длится 5 мин. За победу участникам по 65 XP и 40 золота.',
   mod: '🛡 Стример и модераторы могут вызвать !босс/!boss, запустить !общийтанец/!danceall или !общаяатака/!attackall (обычная атака раз в 5 с). Только KR4V3R и Live_El — !задатьуровень @ник 1–100 (!setlevel), !выдатьзолото @ник сумма (!addgold).'
 };
@@ -693,18 +693,7 @@ let chatSocket=null,chatReady=false,authLogin='';function readAuth(){try{return 
   const section = helpSections.get(arg) ?? arg;
   const line = Object.hasOwn(gameHelp, section) ? gameHelp[section] : helpMenu;
   if(!demo&&(!chatReady||!authLogin||!chatSocket||chatSocket.readyState!==1)){fx(p,'Справка: нужна авторизация');return}
-  if (section === 'style') sendStyleGuide(p,messageId,true);
-  else commandReply(p,line,messageId);
-}
-function sendStyleGuide(p,messageId,includeShop) {
-  const lines = includeShop ? [gameHelp.style] : [];
-  lines.push(
-    chroniclePrefix + 'За 8/8 страниц. Архив: !стиль печать — лента с оттиском лапки Ильви. Сад: !стиль ветвь — серебряная ива у уха. Башня: !стиль пелерина — накидка со звездой.',
-    chroniclePrefix + 'За 8/8 страниц. Озеро: !стиль жемчужина — бирюзовый плавник с жемчужиной. Кузня: !стиль наруч — медь с янтарной руной. Роща: !стиль рожки — побеги вяза с листьями.',
-    chroniclePrefix + 'За 48/48 страниц: !стиль гримуар — парящая книга с лунной руной. Все открытые награды надеваются бесплатно. Подробное описание: !стиль описание гримуар.'
-  );
-  if (demo) showHelp(lines);
-  else for (const text of lines) commandReply(p,text,messageId);
+  commandReply(p,line,messageId);
 }
 function showHelp(lines){let el=document.getElementById('helpDemo');if(el){el.textContent=lines.join('\n');el.hidden=false}else announce(lines.join(' '))}let replyQueue=[],replyTimer=null;const ownReplies=[];function rememberOwnReply(line){const i=line.indexOf('PRIVMSG #'+channel+' :');if(i<0)return;const body=line.slice(i+('PRIVMSG #'+channel+' :').length),now=Date.now();while(ownReplies.length&&(now-ownReplies[0].time>30000||ownReplies.length>=100))ownReplies.shift();ownReplies.push({body,time:now})}const raidNoticePattern = /^(?:⚔ Начался рейд! Босс — «[^»]+»\. В бой! !атака или !ульта\.|🏆 Рейд завершён! Босс «[^»]+» повержен! Награда участникам — (?:40 золота и 65 XP|35 золота и 60 XP)\.|⌛ Рейд завершён\. Босс «[^»]+» не был повержен\. (?:Время рейда истекло|В бою не осталось фамильяров)\.)$/u;
 function isOwnReply(login,body){
@@ -1131,7 +1120,7 @@ case '!heart':startElementalHeart(p);break;case '!dance':requestMotion(p,'dance'
   const args = words.slice(1);
   if (!args.length) { reply(gameHelp.style); break; }
   if (args.length === 1 && ['награды','rewards'].includes(args[0])) {
-    sendStyleGuide(p,messageId,false);
+    reply(chroniclePrefix + 'Открой все 8 страниц одной области, чтобы получить её уникальное украшение. Собери все 48 страниц летописи, чтобы получить Эльфийский гримуар.');
     break;
   }
   const inBag = ['инвентарь','owned'].includes(args[0]);
@@ -1457,7 +1446,7 @@ function attackAll(){chat('player','KR4V3R','!attackall','',true)}function setRa
 #raidBoss.raid-damage-strong img{filter:brightness(1.6) drop-shadow(0 0 22px var(--boss-glow))}
 #raidBoss.raid-burst::before{opacity:.55;transform:scale(1.12);transition:opacity .2s,transform .2s}
 #raidBoss:not(.raid-damage).raid-burst::before{opacity:0;transform:scale(1)}
-</style><script id="live-el-auto-updater" data-project="familiars" data-version="29bb0783bf45227c">
+</style><script id="live-el-auto-updater" data-project="familiars" data-version="a8288c6217b1fee6">
 (() => {
   'use strict';
 
