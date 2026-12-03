@@ -506,16 +506,17 @@ const getGuide = message => {
   send('guideviewer', message);
   return [...replies];
 };
-const catalog = getGuide('!стиль награды');
-assert.equal(catalog.length,3);
+const rewardHelp = ['📖 Летопись · Открой все 8 страниц одной области, чтобы получить её уникальное украшение. Собери все 48 страниц летописи, чтобы получить Эльфийский гримуар.'];
+assert.deepEqual(getGuide('!стиль награды'),rewardHelp);
+assert.match(shopHelp,/Награды летописи — !стиль награды\.$/);
 for (const variant of ['!STYLE rewards','!стиль награды \u{e0000}','!стиль на\u2063грады','!стиль\u{e0000} НАГРАДЫ','!стиль\u00a0награды\u034f']) {
-  assert.deepEqual(getGuide(variant),catalog);
+  assert.deepEqual(getGuide(variant),rewardHelp);
   assert.ok(filter.isFamiliarCommandMessage(variant));
 }
 for (const help of ['!справка украшения','!elgame style']) {
-  assert.deepEqual(getGuide(help),[shopHelp,...catalog]);
+  assert.deepEqual(getGuide(help),[shopHelp]);
 }
-for (const line of [shopHelp,...catalog]) {
+for (const line of [shopHelp,...rewardHelp]) {
   const full='@reply-parent-msg-id='+'a'.repeat(36)+' PRIVMSG #'+'a'.repeat(25)+' :@'+'a'.repeat(25)+', '+line+'\r\n';
   assert.ok(Buffer.byteLength(full)<=512, Buffer.byteLength(full)+' bytes: '+line);
   assert.ok(filter.isFamiliarReply('game_bot','@guideviewer, '+line));
@@ -523,7 +524,8 @@ for (const line of [shopHelp,...catalog]) {
 const freeUser=spawn('freeviewer','freeviewer');freeUser.d.gold=0;
 freeUser.d.chronicle=JSON.parse(JSON.stringify(reader.d.chronicle));
 for (const [id,item] of prizes) {
-  assert.ok(catalog.some(line=>line.includes('!стиль '+item.keyword+' — ')));
+  assert.ok(!shopHelp.includes(item.description));
+  assert.ok(send('freeviewer','!стиль описание '+item.keyword).includes(item.description));
   for (let i=0;i<2;i++) {
     assert.match(send('freeviewer','!стиль '+item.keyword+' \u{e0000}'),/Надето бесплатно/);
     assert.equal(freeUser.d.style,id); assert.equal(freeUser.d.gold,0);
