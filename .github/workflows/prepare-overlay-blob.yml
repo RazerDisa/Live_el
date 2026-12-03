@@ -1,4 +1,4 @@
-name: Verify style help and free reward shortcuts
+name: Verify concise Chronicle reward help
 on:
   push:
     branches: ['prepare/overlay-update-2026-11-21-fa7201f']
@@ -11,17 +11,16 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: |
-          python3 .github/style-prep/apply.py
+          python3 .github/brief-help-prep/apply.py
           node .github/scripts/test_quests.mjs
           node .github/scripts/test_familiar_commands.mjs
           python3 .github/scripts/update_versions.py
-          test "$(git hash-object .github/scripts/test_familiar_commands.mjs)" = "d15d6a62c22a67b5aeb8b882366ec51ec7a1deeb"
-          test "$(git hash-object chat.html)" = "05ec31e2259f0a55074a9af503299f505af9b95b"
-          test "$(git hash-object familiars.html)" = "2b2ec35e9c0199f8a8afe056331a6f701f70bf4b"
-          test "$(git hash-object version.json)" = "e26135245f7419497844e64d097c98ae53c88f3c"
-          git add -- familiars.html chat.html version.json
+          test "$(git hash-object .github/scripts/test_familiar_commands.mjs)" = "fc6cfe5fa6db42353d04ddae6e78773e1fac28a5"
+          test "$(git hash-object familiars.html)" = "495fd0f1e6e9f3ba37dbec995068424bc7a4d596"
+          test "$(git hash-object version.json)" = "fd4eab3676ebafb9d2448200477041e0407ac3c7"
+          git add -- familiars.html version.json
           git diff --cached --check
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Assemble verified reward command and help updates'
+          git commit -m 'Assemble verified concise reward help'
           git push origin HEAD:refs/heads/prepare/overlay-update-2026-11-21-fa7201f
