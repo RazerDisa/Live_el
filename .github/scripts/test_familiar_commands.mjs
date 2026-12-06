@@ -364,7 +364,7 @@ assert.ok(!state().choices.includes('Дракон'));
 assert.equal(runInContext('selectRaidBoss()',beaconGame),null);
 assert.equal(outbox.length,1);
 now+=40000;
-outbox.shift().deliver();
+await outbox.shift().deliver();
 assert.equal(state().deadline,now+30000);
 assert.ok(broadcasts.at(-1).includes('30 с.'));
 const v=spawn('voter','voter'), gold=v.d.gold;
