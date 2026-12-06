@@ -1,0 +1,29 @@
+name: Verify and assemble familiars chat relay
+on:
+  push:
+    branches: [build/familiars-relay-20261206]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Apply overlay update and run integration checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          git apply --binary .relay-html.patch .relay-test.patch
+          node --test cloud/twitch-chat/index.test.js
+          node .github/scripts/test_quests.mjs
+          node .github/scripts/test_familiar_commands.mjs
+          python3 .github/scripts/update_versions.py
+          git add familiars.html version.json .github/scripts/test_familiar_commands.mjs
+          git rm .relay-html.patch .relay-test.patch .github/workflows/assemble-relay.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          tree=$(git write-tree)
+          commit=$(git commit-tree "$tree" -p HEAD^ -m 'Send familiar replies only to live_el with automatic Twitch app tokens')
+          git push origin "$commit:refs/heads/feature/familiars-cloud-replies-20261206"

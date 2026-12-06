@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - cloud/twitch-chat/*.js
       - chat.html
       - familiars.html
       - version.json
@@ -42,6 +43,7 @@ jobs:
               git fetch --depth=1 origin main
               git switch --detach FETCH_HEAD
             fi
+            node --test cloud/twitch-chat/index.test.js
             node .github/scripts/test_quests.mjs
             node .github/scripts/test_familiar_commands.mjs
             python3 .github/scripts/update_versions.py
