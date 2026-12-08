@@ -1,0 +1,28 @@
+name: Build and verify smaller OBS scene
+on:
+  push:
+    branches: [build/familiar-scene-startup-20261208]
+permissions:
+  contents: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+      - run: |
+          set -euo pipefail
+          python3 .assemble-assets.py
+          node --test cloud/twitch-chat/index.test.js
+          node .github/scripts/test_quests.mjs
+          node .github/scripts/test_familiar_commands.mjs
+          python3 .github/scripts/update_versions.py
+          git add familiars.html assets/familiars version.json
+          git rm .assemble-assets.py .github/workflows/assemble-scene.yml
+          tree=$(git write-tree)
+          test "$tree" = 9e05226f07e2529167031bd916959598573e3479
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$tree" -p 8361d0078da01c1d8428f05852535ee7e265de6e -m 'Reduce familiar scene startup download and load dance sheets on demand')
+          git push origin "$commit:refs/heads/feature/familiar-scene-startup-20261208"
