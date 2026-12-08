@@ -1,0 +1,157 @@
+diff --git a/.github/scripts/test_familiar_commands.mjs b/.github/scripts/test_familiar_commands.mjs
+index edbe06a..37728b1 100644
+--- a/.github/scripts/test_familiar_commands.mjs
++++ b/.github/scripts/test_familiar_commands.mjs
+@@ -536 +536,44 @@ assert.equal(getGuide('!стиль награды лишнее').length,1);
+ console.log('Live style reward catalog, Unicode chat suffixes, ornament help, filters and all seven direct re-equips passed.');
++
++// Feed real IRC lines through the game socket with an empty send history, as in
++// a second OBS source. Calling chat() here would spawn the pet and show a bubble.
++const received = [];
++let socket;
++class OverlaySocket {
++  constructor() { socket=this; }
++}
++const incoming = {
++  readAuth:()=>({}), WebSocket:OverlaySocket, setInterval:noop, channel:'live_el',
++  isBot:()=>false, botName:name=>name.toLowerCase(), ownReplies:[],
++  noteMessage:noop, chat:(...args)=>received.push(args)
++};
++runInNewContext(between(html,'const raidNoticePattern','function makeReplyLine') +
++  '\nlet authLogin,chatReady,chatSocket;\n' +
++  between(html,'function connect(){let auth=readAuth()', 'bc.onmessage=') + '\nconnect()',incoming);
++function incomingLine(login,text,tags='') {
++  socket.onmessage({data:tags + ':' + login + '!' + login + '@tmi.twitch.tv PRIVMSG #live_el :' + text + '\r\n'});
++}
++const gameReplies=[
++  ...Object.values(runInContext('gameHelp',context)), runInContext('helpMenu',context),
++  send('viewer','!статистика'), send('viewer','!стиль инвентарь'), send('viewer','!покормить'),
++  send('viewer','!покормить'), send('viewer','!общийтанец',true), send('viewer','!общаяатака',true),
++  '🍓 Недостаточно золота: нужно 5, у тебя 1.', '🪙 Передано 10 золота @other. Твой баланс: 5.',
++  '⚔️ Сейчас нет активного босса! Дождись начала рейда.', '⏳ Ультимативная способность ещё восстанавливается!',
++  '🏆 Рейд завершён! Босс «Теневой дракон» повержен! Награда участникам — 40 золота и 65 XP.'
++];
++for (const reply of gameReplies) {
++  assert.ok(reply);
++  for (const prefix of ['', '@viewer, ', '@viewer @viewer, \u200b']) {
++    incomingLine('live_el',prefix+reply);
++    assert.ok(filter.isFamiliarReply('live_el',prefix+reply),reply);
++  }
++}
++assert.equal(received.length,0);
++for (const text of ['Всем привет!', '@viewer, ✨ спасибо за рейд!', '!покормить']) {
++  incomingLine('live_el',text,'@reply-parent-msg-id=command-1 ');
++  assert.equal(received.at(-1)[2],text);
++  assert.equal(filter.isFamiliarReply('live_el',text,{'reply-parent-msg-id':'command-1'}),false);
++}
++incomingLine('viewer',gameReplies[0]);
++assert.equal(received.at(-1)[0],'viewer');
++console.log('Automatic Twitch replies bypass pet spawning and speech on an independent OBS source.');
+diff --git a/chat.html b/chat.html
+index 05ec31e..ddbb13c 100644
+--- a/chat.html
++++ b/chat.html
+@@ -66,2 +66,29 @@ function isFamiliarCommandMessage(message){
+ const shopNotice=/^(?:🛍 Куплен и надет предмет «|✨ (?:Повторно надет предмет «|Аксессуар снят\.$)|🎒 Ранее приобретённые украшения —|👑 (?:!стиль фонарик или !style lantern|Такого украшения нет\.)|🪙 Для «[^»]+» нужно \d+ золот[оа]\.)/u;
++const raidNoticePattern = /^(?:⚔ Начался рейд! Босс — «[^»]+»\. В бой! !атака или !ульта\.|🏆 Рейд завершён! Босс «[^»]+» повержен! Награда участникам — (?:40 золота и 65 XP|35 золота и 60 XP)\.|⌛ Рейд завершён\. Босс «[^»]+» не был повержен\. (?:Время рейда истекло|В бою не осталось фамильяров)\.)$/u;
++// Twitch may add a reply mention before the game's own @recipient, and echo invisible formatting.
++function familiarReplyBody(message) {
++  return message.replace(/[\p{Cf}\u034f\ufe0e\ufe0f]/gu, '').trim()
++    .replace(/^(?:@[a-z0-9_]{1,25}(?:\s*[,，:]\s*|\s+))+/iu, '');
++}
++const familiarReplyStarts = [
++  '📖 Летопись · ', '🔮 Лунный маяк · ', '📜 Квест · ',
++  '🐾 Королевство фамильяров.', '🐾 !мойфамильяр ', '🎭 !спать/', '💰 !статистика/',
++  '👑 !стиль фонарик ', '⚔ !атака/', '🛡 Стример и модераторы могут вызвать ',
++  '🐾 Твой фамильяр — ', '🌙 Твой фамильяр — ', '🐾 Твой фамильяр проснулся.',
++  '🐾 Твой фамильяр уже бодрствует.', '🐾 Уровень: ', '🐾 Используй !', '🐾 Фамильяр @',
++  '🎵 Массовый танец: ', '⚔ Массовая атака: ', '⚔ Нет активного рейда.',
++  '⚔ Сейчас нет активного босса!', '✨ Ультимативную способность можно использовать ',
++  '⏳ Ультимативная способность ещё восстанавливается!', '⏳ Фамильяр ещё сыт!',
++  '🍓 Фамильяр покормлен!', '🍓 Недостаточно золота: нужно ',
++  '🎒 Ранее приобретённые украшения — ', '✨ Аксессуар снят.', '👑 Такого украшения нет.',
++  '🪙 Для «', '🛍 Куплен и надет предмет «', '✨ Повторно надет предмет «',
++  '🪙 Используй !', '🪙 Нельзя переводить золото самому себе.', '🪙 Получатель не найден ',
++  '🪙 Недостаточно золота. Баланс:', '🪙 Перевод невозможен:', '🪙 Передано ',
++  '🪙 Фамильяр не найден ', '🪙 Начисление невозможно:', '⛔ Команда доступна только ',
++  '👑 Используй !', '👑 Фамильяр не найден '
++];
++function isFamiliarOutput(body) {
++  return familiarReplyStarts.some(prefix => body.startsWith(prefix)) || raidNoticePattern.test(body) ||
++    /^(?:🐾 @[a-z0-9_]+: уровень |👑 @[a-z0-9_]+: уровень изменён с |🪙 @[a-z0-9_]+: начислено )/iu.test(body);
++}
+ function isFamiliarReply(login,message,tags={}){
+@@ -72,2 +99,4 @@ function isFamiliarReply(login,message,tags={}){
+  const fromGameBot=sender===channel || sender==='live_el' || sender===familiarBotLogin;
++ if (sender === channel || sender === 'live_el') return isFamiliarOutput(familiarReplyBody(message));
++ if (fromGameBot && isFamiliarOutput(familiarReplyBody(message))) return true;
+  // A separately hosted chat overlay may not share the game bot's saved login.
+@@ -175,3 +204,3 @@ function connect(){
+ if(q.get('demo')==='1'){const demo=[['Live_El','Добро пожаловать, мои котята! 💙',{badges:'broadcaster/1'}],['Каспер','Рыцари, встречаем гостей! ✨',{badges:'moderator/1'}],['Котёнок','Всем уютного стрима! 🐾',{}],['Matvey','Мяу! ❤️',{badges:'vip/1'}],['Лунный котик','Мяу! Я снова с вами 💜',{badges:'subscriber/1'}]];demo.forEach((a,i)=>setTimeout(()=>add(...a),i*650))}else if(/^[a-z0-9_]{1,25}$/.test(channel))connect();
+-</script><script id="live-el-auto-updater" data-project="chat" data-version="dd55623f3d83c968">
++</script><script id="live-el-auto-updater" data-project="chat" data-version="ca2f9f81cbd9b571">
+ (() => {
+diff --git a/familiars.html b/familiars.html
+index d9102d0..086985a 100644
+--- a/familiars.html
++++ b/familiars.html
+@@ -702,9 +702,37 @@ let chatSocket=null,chatReady=false,authLogin='';function readAuth(){try{return
+ function showHelp(lines){let el=document.getElementById('helpDemo');if(el){el.textContent=lines.join('\n');el.hidden=false}else announce(lines.join(' '))}let replyQueue=[],replyTimer=null;const ownReplies=[];function rememberOwnReply(line){const i=line.indexOf('PRIVMSG #'+channel+' :');if(i<0)return;const body=line.slice(i+('PRIVMSG #'+channel+' :').length),now=Date.now();while(ownReplies.length&&(now-ownReplies[0].time>30000||ownReplies.length>=100))ownReplies.shift();ownReplies.push({body,time:now})}const raidNoticePattern = /^(?:⚔ Начался рейд! Босс — «[^»]+»\. В бой! !атака или !ульта\.|🏆 Рейд завершён! Босс «[^»]+» повержен! Награда участникам — (?:40 золота и 65 XP|35 золота и 60 XP)\.|⌛ Рейд завершён\. Босс «[^»]+» не был повержен\. (?:Время рейда истекло|В бою не осталось фамильяров)\.)$/u;
+-function isOwnReply(login,body){
++// Twitch may add a reply mention before the game's own @recipient, and echo invisible formatting.
++function familiarReplyBody(message) {
++  return message.replace(/[\p{Cf}\u034f\ufe0e\ufe0f]/gu, '').trim()
++    .replace(/^(?:@[a-z0-9_]{1,25}(?:\s*[,，:]\s*|\s+))+/iu, '');
++}
++const familiarReplyStarts = [
++  '📖 Летопись · ', '🔮 Лунный маяк · ', '📜 Квест · ',
++  '🐾 Королевство фамильяров.', '🐾 !мойфамильяр ', '🎭 !спать/', '💰 !статистика/',
++  '👑 !стиль фонарик ', '⚔ !атака/', '🛡 Стример и модераторы могут вызвать ',
++  '🐾 Твой фамильяр — ', '🌙 Твой фамильяр — ', '🐾 Твой фамильяр проснулся.',
++  '🐾 Твой фамильяр уже бодрствует.', '🐾 Уровень: ', '🐾 Используй !', '🐾 Фамильяр @',
++  '🎵 Массовый танец: ', '⚔ Массовая атака: ', '⚔ Нет активного рейда.',
++  '⚔ Сейчас нет активного босса!', '✨ Ультимативную способность можно использовать ',
++  '⏳ Ультимативная способность ещё восстанавливается!', '⏳ Фамильяр ещё сыт!',
++  '🍓 Фамильяр покормлен!', '🍓 Недостаточно золота: нужно ',
++  '🎒 Ранее приобретённые украшения — ', '✨ Аксессуар снят.', '👑 Такого украшения нет.',
++  '🪙 Для «', '🛍 Куплен и надет предмет «', '✨ Повторно надет предмет «',
++  '🪙 Используй !', '🪙 Нельзя переводить золото самому себе.', '🪙 Получатель не найден ',
++  '🪙 Недостаточно золота. Баланс:', '🪙 Перевод невозможен:', '🪙 Передано ',
++  '🪙 Фамильяр не найден ', '🪙 Начисление невозможно:', '⛔ Команда доступна только ',
++  '👑 Используй !', '👑 Фамильяр не найден '
++];
++function isFamiliarOutput(body) {
++  return familiarReplyStarts.some(prefix => body.startsWith(prefix)) || raidNoticePattern.test(body) ||
++    /^(?:🐾 @[a-z0-9_]+: уровень |👑 @[a-z0-9_]+: уровень изменён с |🪙 @[a-z0-9_]+: начислено )/iu.test(body);
++}
++function isOwnReply(login, message) {
+   const sender = botName(login);
+-  // A second source or a reconnected socket can receive a notice it never sent.
+-  const fromGame = !authLogin || sender === channel || sender === botName(authLogin);
+-  if (fromGame && /^@[a-z0-9_]+\s*[,，:]\s*🐾 Твой фамильяр (?:проснулся|уже бодрствует)\.$/iu.test(body)) return true;
+-  if (fromGame && (raidNoticePattern.test(body) || /^(?:@[a-z0-9_]+\s*[,，:]\s*)?(?:📖 Летопись · |🔮 Лунный маяк · |📜 Квест · |🐾 Твой фамильяр — |🌙 Твой фамильяр — Лунный хранитель\.)/iu.test(body))) return true;
+-  if(sender!==botName(authLogin))return false;const now=Date.now();while(ownReplies.length&&now-ownReplies[0].time>30000)ownReplies.shift();const i=ownReplies.findIndex(x=>x.body===body);if(i<0)return false;ownReplies.splice(i,1);return true}function makeReplyLine(login, message, messageId) {
++  if (sender !== channel && sender !== botName(authLogin)) return false;
++  const body = familiarReplyBody(message);
++  if (isFamiliarOutput(body)) return true;
++  const now = Date.now();
++  return ownReplies.some(reply => now - reply.time <= 30000 && familiarReplyBody(reply.body) === body);
++}
++function makeReplyLine(login, message, messageId) {
+   const tag = /^[a-zA-Z0-9-]+$/.test(messageId || '') ? '@reply-parent-msg-id=' + messageId + ' ' : '';
+@@ -1527,3 +1555,3 @@ function attackAll(){chat('player','KR4V3R','!attackall','',true)}function setRa
+ #raidBoss:not(.raid-damage).raid-burst::before{opacity:0;transform:scale(1)}
+-</style><script id="live-el-auto-updater" data-project="familiars" data-version="deb132dcad544b08">
++</style><script id="live-el-auto-updater" data-project="familiars" data-version="f0c78735cdaa8c90">
+ (() => {
+diff --git a/version.json b/version.json
+index 5feba19..1a8e125 100644
+--- a/version.json
++++ b/version.json
+@@ -1,4 +1,4 @@
+ {
+-  "chat": "dd55623f3d83c968",
+-  "familiars": "deb132dcad544b08"
++  "chat": "ca2f9f81cbd9b571",
++  "familiars": "f0c78735cdaa8c90"
+ }
