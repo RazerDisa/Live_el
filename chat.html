@@ -64,12 +64,41 @@ function isFamiliarCommandMessage(message){
 }
 // Shop notices can arrive without the parent message or the bot login on this source.
 const shopNotice=/^(?:🛍 Куплен и надет предмет «|✨ (?:Повторно надет предмет «|Аксессуар снят\.$)|🎒 Ранее приобретённые украшения —|👑 (?:!стиль фонарик или !style lantern|Такого украшения нет\.)|🪙 Для «[^»]+» нужно \d+ золот[оа]\.)/u;
+const raidNoticePattern = /^(?:⚔ Начался рейд! Босс — «[^»]+»\. В бой! !атака или !ульта\.|🏆 Рейд завершён! Босс «[^»]+» повержен! Награда участникам — (?:40 золота и 65 XP|35 золота и 60 XP)\.|⌛ Рейд завершён\. Босс «[^»]+» не был повержен\. (?:Время рейда истекло|В бою не осталось фамильяров)\.)$/u;
+// Twitch may add a reply mention before the game's own @recipient, and echo invisible formatting.
+function familiarReplyBody(message) {
+  return message.replace(/[\p{Cf}\u034f\ufe0e\ufe0f]/gu, '').trim()
+    .replace(/^(?:@[a-z0-9_]{1,25}(?:\s*[,，:]\s*|\s+))+/iu, '');
+}
+const familiarReplyStarts = [
+  '📖 Летопись · ', '🔮 Лунный маяк · ', '📜 Квест · ',
+  '🐾 Королевство фамильяров.', '🐾 !мойфамильяр ', '🎭 !спать/', '💰 !статистика/',
+  '👑 !стиль фонарик ', '⚔ !атака/', '🛡 Стример и модераторы могут вызвать ',
+  '🐾 Твой фамильяр — ', '🌙 Твой фамильяр — ', '🐾 Твой фамильяр проснулся.',
+  '🐾 Твой фамильяр уже бодрствует.', '🐾 Уровень: ', '🐾 Используй !', '🐾 Фамильяр @',
+  '🎵 Массовый танец: ', '⚔ Массовая атака: ', '⚔ Нет активного рейда.',
+  '⚔ Сейчас нет активного босса!', '✨ Ультимативную способность можно использовать ',
+  '⏳ Ультимативная способность ещё восстанавливается!', '⏳ Фамильяр ещё сыт!',
+  '🍓 Фамильяр покормлен!', '🍓 Недостаточно золота: нужно ',
+  '🎒 Ранее приобретённые украшения — ', '✨ Аксессуар снят.', '👑 Такого украшения нет.',
+  '🪙 Для «', '🛍 Куплен и надет предмет «', '✨ Повторно надет предмет «',
+  '🪙 Используй !', '🪙 Нельзя переводить золото самому себе.', '🪙 Получатель не найден ',
+  '🪙 Недостаточно золота. Баланс:', '🪙 Перевод невозможен:', '🪙 Передано ',
+  '🪙 Фамильяр не найден ', '🪙 Начисление невозможно:', '⛔ Команда доступна только ',
+  '👑 Используй !', '👑 Фамильяр не найден '
+];
+function isFamiliarOutput(body) {
+  return familiarReplyStarts.some(prefix => body.startsWith(prefix)) || raidNoticePattern.test(body) ||
+    /^(?:🐾 @[a-z0-9_]+: уровень |👑 @[a-z0-9_]+: уровень изменён с |🪙 @[a-z0-9_]+: начислено )/iu.test(body);
+}
 function isFamiliarReply(login,message,tags={}){
  const body=String(message||'').replace(/[\p{Cf}\u034f\u{e0000}]/gu,'').trim();
  const mention=body.match(/^@([a-z0-9_]{1,25})\s*[,，:]\s*/iu);
  const content=mention?body.slice(mention[0].length).trim():body;
  const sender=botName(login);
  const fromGameBot=sender===channel || sender==='live_el' || sender===familiarBotLogin;
+ if (sender === channel || sender === 'live_el') return isFamiliarOutput(familiarReplyBody(message));
+ if (fromGameBot && isFamiliarOutput(familiarReplyBody(message))) return true;
  // A separately hosted chat overlay may not share the game bot's saved login.
  if ((fromGameBot || !familiarBotLogin) && (content.startsWith('📜 Квест · ') || content.startsWith('🔮 Лунный маяк · ') || content.startsWith('📖 Летопись · '))) return true;
  if (mention && (fromGameBot || !familiarBotLogin) && (shopNotice.test(content) || /^🐾 Твой фамильяр (?:проснулся|уже бодрствует)\.$/u.test(content) || content.startsWith('🐾 Твой фамильяр — ') || content.startsWith('🌙 Твой фамильяр — Лунный хранитель.'))) return true;
@@ -173,7 +202,7 @@ function connect(){
  ws.onclose=()=>{clearInterval(watchdog);if(generation!==connectionGeneration)return;activeSocket=null;perfStats.reconnects++;if(!reconnectTimer)reconnectTimer=setTimeout(()=>{reconnectTimer=0;connect()},5000)};
 }
 if(q.get('demo')==='1'){const demo=[['Live_El','Добро пожаловать, мои котята! 💙',{badges:'broadcaster/1'}],['Каспер','Рыцари, встречаем гостей! ✨',{badges:'moderator/1'}],['Котёнок','Всем уютного стрима! 🐾',{}],['Matvey','Мяу! ❤️',{badges:'vip/1'}],['Лунный котик','Мяу! Я снова с вами 💜',{badges:'subscriber/1'}]];demo.forEach((a,i)=>setTimeout(()=>add(...a),i*650))}else if(/^[a-z0-9_]{1,25}$/.test(channel))connect();
-</script><script id="live-el-auto-updater" data-project="chat" data-version="dd55623f3d83c968">
+</script><script id="live-el-auto-updater" data-project="chat" data-version="ca2f9f81cbd9b571">
 (() => {
   'use strict';
 

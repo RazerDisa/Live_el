@@ -700,13 +700,41 @@ let chatSocket=null,chatReady=false,authLogin='';function readAuth(){try{return 
   commandReply(p,line,messageId);
 }
 function showHelp(lines){let el=document.getElementById('helpDemo');if(el){el.textContent=lines.join('\n');el.hidden=false}else announce(lines.join(' '))}let replyQueue=[],replyTimer=null;const ownReplies=[];function rememberOwnReply(line){const i=line.indexOf('PRIVMSG #'+channel+' :');if(i<0)return;const body=line.slice(i+('PRIVMSG #'+channel+' :').length),now=Date.now();while(ownReplies.length&&(now-ownReplies[0].time>30000||ownReplies.length>=100))ownReplies.shift();ownReplies.push({body,time:now})}const raidNoticePattern = /^(?:⚔ Начался рейд! Босс — «[^»]+»\. В бой! !атака или !ульта\.|🏆 Рейд завершён! Босс «[^»]+» повержен! Награда участникам — (?:40 золота и 65 XP|35 золота и 60 XP)\.|⌛ Рейд завершён\. Босс «[^»]+» не был повержен\. (?:Время рейда истекло|В бою не осталось фамильяров)\.)$/u;
-function isOwnReply(login,body){
+// Twitch may add a reply mention before the game's own @recipient, and echo invisible formatting.
+function familiarReplyBody(message) {
+  return message.replace(/[\p{Cf}\u034f\ufe0e\ufe0f]/gu, '').trim()
+    .replace(/^(?:@[a-z0-9_]{1,25}(?:\s*[,，:]\s*|\s+))+/iu, '');
+}
+const familiarReplyStarts = [
+  '📖 Летопись · ', '🔮 Лунный маяк · ', '📜 Квест · ',
+  '🐾 Королевство фамильяров.', '🐾 !мойфамильяр ', '🎭 !спать/', '💰 !статистика/',
+  '👑 !стиль фонарик ', '⚔ !атака/', '🛡 Стример и модераторы могут вызвать ',
+  '🐾 Твой фамильяр — ', '🌙 Твой фамильяр — ', '🐾 Твой фамильяр проснулся.',
+  '🐾 Твой фамильяр уже бодрствует.', '🐾 Уровень: ', '🐾 Используй !', '🐾 Фамильяр @',
+  '🎵 Массовый танец: ', '⚔ Массовая атака: ', '⚔ Нет активного рейда.',
+  '⚔ Сейчас нет активного босса!', '✨ Ультимативную способность можно использовать ',
+  '⏳ Ультимативная способность ещё восстанавливается!', '⏳ Фамильяр ещё сыт!',
+  '🍓 Фамильяр покормлен!', '🍓 Недостаточно золота: нужно ',
+  '🎒 Ранее приобретённые украшения — ', '✨ Аксессуар снят.', '👑 Такого украшения нет.',
+  '🪙 Для «', '🛍 Куплен и надет предмет «', '✨ Повторно надет предмет «',
+  '🪙 Используй !', '🪙 Нельзя переводить золото самому себе.', '🪙 Получатель не найден ',
+  '🪙 Недостаточно золота. Баланс:', '🪙 Перевод невозможен:', '🪙 Передано ',
+  '🪙 Фамильяр не найден ', '🪙 Начисление невозможно:', '⛔ Команда доступна только ',
+  '👑 Используй !', '👑 Фамильяр не найден '
+];
+function isFamiliarOutput(body) {
+  return familiarReplyStarts.some(prefix => body.startsWith(prefix)) || raidNoticePattern.test(body) ||
+    /^(?:🐾 @[a-z0-9_]+: уровень |👑 @[a-z0-9_]+: уровень изменён с |🪙 @[a-z0-9_]+: начислено )/iu.test(body);
+}
+function isOwnReply(login, message) {
   const sender = botName(login);
-  // A second source or a reconnected socket can receive a notice it never sent.
-  const fromGame = !authLogin || sender === channel || sender === botName(authLogin);
-  if (fromGame && /^@[a-z0-9_]+\s*[,，:]\s*🐾 Твой фамильяр (?:проснулся|уже бодрствует)\.$/iu.test(body)) return true;
-  if (fromGame && (raidNoticePattern.test(body) || /^(?:@[a-z0-9_]+\s*[,，:]\s*)?(?:📖 Летопись · |🔮 Лунный маяк · |📜 Квест · |🐾 Твой фамильяр — |🌙 Твой фамильяр — Лунный хранитель\.)/iu.test(body))) return true;
-  if(sender!==botName(authLogin))return false;const now=Date.now();while(ownReplies.length&&now-ownReplies[0].time>30000)ownReplies.shift();const i=ownReplies.findIndex(x=>x.body===body);if(i<0)return false;ownReplies.splice(i,1);return true}function makeReplyLine(login, message, messageId) {
+  if (sender !== channel && sender !== botName(authLogin)) return false;
+  const body = familiarReplyBody(message);
+  if (isFamiliarOutput(body)) return true;
+  const now = Date.now();
+  return ownReplies.some(reply => now - reply.time <= 30000 && familiarReplyBody(reply.body) === body);
+}
+function makeReplyLine(login, message, messageId) {
   const tag = /^[a-zA-Z0-9-]+$/.test(messageId || '') ? '@reply-parent-msg-id=' + messageId + ' ' : '';
   const body = 'PRIVMSG #' + channel + ' :@' + login + ', ' + message.replace(/[\r\n\0]+/g, ' ');
   return tag + body;
@@ -1525,7 +1553,7 @@ function attackAll(){chat('player','KR4V3R','!attackall','',true)}function setRa
 #raidBoss.raid-damage-strong img{filter:brightness(1.6) drop-shadow(0 0 22px var(--boss-glow))}
 #raidBoss.raid-burst::before{opacity:.55;transform:scale(1.12);transition:opacity .2s,transform .2s}
 #raidBoss:not(.raid-damage).raid-burst::before{opacity:0;transform:scale(1)}
-</style><script id="live-el-auto-updater" data-project="familiars" data-version="deb132dcad544b08">
+</style><script id="live-el-auto-updater" data-project="familiars" data-version="f0c78735cdaa8c90">
 (() => {
   'use strict';
 

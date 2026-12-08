@@ -534,3 +534,46 @@ for (const [id,item] of prizes) {
 }
 assert.equal(getGuide('!стиль награды лишнее').length,1);
 console.log('Live style reward catalog, Unicode chat suffixes, ornament help, filters and all seven direct re-equips passed.');
+
+// Feed real IRC lines through the game socket with an empty send history, as in
+// a second OBS source. Calling chat() here would spawn the pet and show a bubble.
+const received = [];
+let socket;
+class OverlaySocket {
+  constructor() { socket=this; }
+}
+const incoming = {
+  readAuth:()=>({}), WebSocket:OverlaySocket, setInterval:noop, channel:'live_el',
+  isBot:()=>false, botName:name=>name.toLowerCase(), ownReplies:[],
+  noteMessage:noop, chat:(...args)=>received.push(args)
+};
+runInNewContext(between(html,'const raidNoticePattern','function makeReplyLine') +
+  '\nlet authLogin,chatReady,chatSocket;\n' +
+  between(html,'function connect(){let auth=readAuth()', 'bc.onmessage=') + '\nconnect()',incoming);
+function incomingLine(login,text,tags='') {
+  socket.onmessage({data:tags + ':' + login + '!' + login + '@tmi.twitch.tv PRIVMSG #live_el :' + text + '\r\n'});
+}
+const gameReplies=[
+  ...Object.values(runInContext('gameHelp',context)), runInContext('helpMenu',context),
+  send('viewer','!статистика'), send('viewer','!стиль инвентарь'), send('viewer','!покормить'),
+  send('viewer','!покормить'), send('viewer','!общийтанец',true), send('viewer','!общаяатака',true),
+  '🍓 Недостаточно золота: нужно 5, у тебя 1.', '🪙 Передано 10 золота @other. Твой баланс: 5.',
+  '⚔️ Сейчас нет активного босса! Дождись начала рейда.', '⏳ Ультимативная способность ещё восстанавливается!',
+  '🏆 Рейд завершён! Босс «Теневой дракон» повержен! Награда участникам — 40 золота и 65 XP.'
+];
+for (const reply of gameReplies) {
+  assert.ok(reply);
+  for (const prefix of ['', '@viewer, ', '@viewer @viewer, \u200b']) {
+    incomingLine('live_el',prefix+reply);
+    assert.ok(filter.isFamiliarReply('live_el',prefix+reply),reply);
+  }
+}
+assert.equal(received.length,0);
+for (const text of ['Всем привет!', '@viewer, ✨ спасибо за рейд!', '!покормить']) {
+  incomingLine('live_el',text,'@reply-parent-msg-id=command-1 ');
+  assert.equal(received.at(-1)[2],text);
+  assert.equal(filter.isFamiliarReply('live_el',text,{'reply-parent-msg-id':'command-1'}),false);
+}
+incomingLine('viewer',gameReplies[0]);
+assert.equal(received.at(-1)[0],'viewer');
+console.log('Automatic Twitch replies bypass pet spawning and speech on an independent OBS source.');
