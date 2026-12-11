@@ -165,6 +165,11 @@ function add(name,message,tags={}){const el=document.createElement('div');el.cla
 function tagsOf(raw){return Object.fromEntries(raw.split(';').map(x=>{const i=x.indexOf('=');return [x.slice(0,i),x.slice(i+1).replace(/\\([snr: ma])/g,(_,c)=>({s:' ',n:'\n',r:'\r',':':';'}[c]||c))]}))}
 const perfStats={received:0,lastDelayMs:null,maxDelayMs:0,lastEventAt:0,reconnects:0,fps:0};window.overlayDiagnostics=()=>({...perfStats});let diagFrames=0,diagStart=performance.now();function diagnosticFrame(t){diagFrames++;if(t-diagStart>=1000){perfStats.fps=Math.round(diagFrames*1000/(t-diagStart));diagFrames=0;diagStart=t}requestAnimationFrame(diagnosticFrame)}if(new URLSearchParams(location.search).get('debug')==='1'){const e=document.createElement('pre');e.style.cssText='position:fixed;top:0;left:0;z-index:99999;background:#000c;color:white;font:12px monospace;pointer-events:none;margin:0;padding:6px';document.body.append(e);requestAnimationFrame(diagnosticFrame);setInterval(()=>e.textContent=JSON.stringify(window.overlayDiagnostics(),null,2),1000)}function noteMessage(tags){perfStats.received++;perfStats.lastEventAt=Date.now();const sent=Number(tags['tmi-sent-ts']);if(sent>0){perfStats.lastDelayMs=Math.max(0,Date.now()-sent);perfStats.maxDelayMs=Math.max(perfStats.maxDelayMs,perfStats.lastDelayMs)}}
 let activeSocket=null,reconnectTimer=0,connectionGeneration=0;
+function isChannelPointMessage(tags) {
+  return Boolean(tags['custom-reward-id']) ||
+    tags['msg-id'] === 'highlighted-message' ||
+    tags['msg-id'] === 'skip-subs-mode-message';
+}
 function connect(){
  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=0}
  if(activeSocket&&(activeSocket.readyState===WebSocket.CONNECTING||activeSocket.readyState===WebSocket.OPEN))return;
@@ -191,6 +196,7 @@ function connect(){
    // Twitch sets source-room-id to the originating room for shared-chat relays.
    const fromOtherSharedRoom=Boolean(tags['source-room-id']&&tags['source-room-id']!==tags['room-id']);
    if(fromOtherSharedRoom)continue;
+   if(isChannelPointMessage(tags))continue;
    rememberGameCommand(m[1],m[2],tags);
    if(!isBot(m[1])&&!isFamiliarCommandMessage(m[2])&&!isFamiliarReply(m[1],m[2],tags)){noteMessage(tags);add(tags['display-name']||m[1],m[2],tags)}
   }
@@ -202,7 +208,7 @@ function connect(){
  ws.onclose=()=>{clearInterval(watchdog);if(generation!==connectionGeneration)return;activeSocket=null;perfStats.reconnects++;if(!reconnectTimer)reconnectTimer=setTimeout(()=>{reconnectTimer=0;connect()},5000)};
 }
 if(q.get('demo')==='1'){const demo=[['Live_El','Добро пожаловать, мои котята! 💙',{badges:'broadcaster/1'}],['Каспер','Рыцари, встречаем гостей! ✨',{badges:'moderator/1'}],['Котёнок','Всем уютного стрима! 🐾',{}],['Matvey','Мяу! ❤️',{badges:'vip/1'}],['Лунный котик','Мяу! Я снова с вами 💜',{badges:'subscriber/1'}]];demo.forEach((a,i)=>setTimeout(()=>add(...a),i*650))}else if(/^[a-z0-9_]{1,25}$/.test(channel))connect();
-</script><script id="live-el-auto-updater" data-project="chat" data-version="ca2f9f81cbd9b571">
+</script><script id="live-el-auto-updater" data-project="chat" data-version="c600e8b1d7cfb8cc">
 (() => {
   'use strict';
 

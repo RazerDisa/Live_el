@@ -549,7 +549,7 @@ const incoming = {
 };
 runInNewContext(between(html,'const raidNoticePattern','function makeReplyLine') +
   '\nlet authLogin,chatReady,chatSocket;\n' +
-  between(html,'function connect(){let auth=readAuth()', 'bc.onmessage=') + '\nconnect()',incoming);
+  between(html,'function isChannelPointMessage(', 'bc.onmessage=') + '\nconnect()',incoming);
 function incomingLine(login,text,tags='') {
   socket.onmessage({data:tags + ':' + login + '!' + login + '@tmi.twitch.tv PRIVMSG #live_el :' + text + '\r\n'});
 }
@@ -577,3 +577,25 @@ for (const text of ['Всем привет!', '@viewer, ✨ спасибо за 
 incomingLine('viewer',gameReplies[0]);
 assert.equal(received.at(-1)[0],'viewer');
 console.log('Automatic Twitch replies bypass pet spawning and speech on an independent OBS source.');
+
+const gameSocket = socket;
+const shown = [], inspected = [];
+runInNewContext(between(chatHtml,'function tagsOf(raw)', 'const perfStats=') +
+  between(chatHtml,'let activeSocket=', "if(q.get('demo')") + '\nconnect()', {
+  WebSocket:OverlaySocket, setInterval:noop, channel:'live_el', isBot:()=>false,
+  rememberGameCommand:(_login,text)=>inspected.push(text), isFamiliarCommandMessage:()=>false,
+  isFamiliarReply:()=>false, noteMessage:noop, add:(_name,text)=>shown.push(text)
+});
+const link = 'https://music.yandex.ru/album/1/track/2';
+const irc = (tags,text) => '@room-id=1;' + tags + ' :viewer!viewer@tmi.twitch.tv PRIVMSG #live_el :' + text;
+const messages = [
+  irc('custom-reward-id=reward-1',link), irc('custom-reward-id=reward-1','!покормить'),
+  irc('msg-id=highlighted-message','подсветка'), irc('msg-id=skip-subs-mode-message','пропуск'),
+  irc('source-room-id=2','из другого канала'), irc('id=normal',link), irc('id=next','привет')
+].join('\r\n');
+const beforeRewards = received.length;
+for (const client of [gameSocket,socket]) client.onmessage({data:messages});
+assert.deepEqual(shown,[link,'привет']);
+assert.deepEqual(inspected,shown);
+assert.deepEqual(received.slice(beforeRewards).map(args=>args[2]),shown);
+console.log('Channel-point input skips both overlays while regular chat and links pass.');
