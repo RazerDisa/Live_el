@@ -599,3 +599,23 @@ assert.deepEqual(shown,[link,'привет']);
 assert.deepEqual(inspected,shown);
 assert.deepEqual(received.slice(beforeRewards).map(args=>args[2]),shown);
 console.log('Channel-point input skips both overlays while regular chat and links pass.');
+
+const musicCases = [
+  ...'sr songrequest заказ song np трек queue очередь mysong wrongsong отмена skip sropen srclose srclear фон bg srhelp'
+    .split(' ').map(command => '!' + command),
+  '!SR ' + link, '!фон вкл', ' !ТРЕК\u{e0000}', 'Сейчас ничего не играет.', 'Очередь пуста.',
+  'Сейчас играет: Артист — Трек (заказал(а) viewer) ' + link,
+  'В очереди 2: 1. Артист — Трек | 2. Группа — Песня',
+  '@viewer, добавлено: Группа — Песня [3:11, Яндекс Музыка] — позиция в очереди: 2.',
+  '@viewer, трек по ссылке не найден. Баллы возвращены.',
+  '@viewer, удалено из очереди: Группа — Песня. Баллы вернутся.',
+  'Фоновый плейлист включён — заиграет после заказов 🎵'
+];
+const regular = ['!фонарик', 'А что делает !song?', 'Сейчас играет: любимая песня', link];
+for (const client of [gameSocket,socket]) {
+  const offset = client === gameSocket ? received.length : shown.length;
+  client.onmessage({data:[...musicCases,...regular].map((text,i)=>irc('id=music-'+i,text)).join('\r\n')});
+  const visible = client === gameSocket ? received.slice(offset).map(args=>args[2]) : shown.slice(offset);
+  assert.deepEqual(visible,regular);
+}
+console.log('Music commands and automatic replies bypass both overlays.');

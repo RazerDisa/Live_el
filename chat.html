@@ -170,6 +170,46 @@ function isChannelPointMessage(tags) {
     tags['msg-id'] === 'highlighted-message' ||
     tags['msg-id'] === 'skip-subs-mode-message';
 }
+const musicCommands = new Set([
+  '!sr', '!songrequest', '!заказ', '!song', '!np', '!трек', '!queue', '!очередь',
+  '!mysong', '!wrongsong', '!отмена', '!skip', '!sropen', '!srclose', '!srclear',
+  '!фон', '!bg', '!srhelp'
+]);
+
+// twitch-music-requests can send as the broadcaster or a separate bot.
+const musicAnnouncements = new Set([
+  'Сейчас ничего не играет.', 'Очередь пуста.', 'Нечего пропускать.',
+  'Заказы музыки открыты! 🎵', 'Заказы музыки закрыты.',
+  'Очередь очищена, баллы за неигравшие заказы возвращены.',
+  'Фоновый плейлист уже включён.', 'Фоновый плейлист уже выключен.',
+  'Фоновый плейлист выключен.', 'Фоновый плейлист включён 🎵',
+  'Фоновый плейлист включён — заиграет после заказов 🎵'
+]);
+const musicReplyPatterns = [
+  /^музыку заказывают через награду «.+» за баллы канала — вставьте в неё ссылку на трек /u,
+  /^добавлено: .+ — .+ \[\d+:\d\d, (?:Яндекс Музыка|VK)\] — (?:играет сейчас|позиция в очереди: \d+)$/u,
+  /^ваш трек «.+» — позиция \d+$/u,
+  /^удалено из очереди: .+ — .+$/u,
+  /^ваших треков в очереди нет$/u,
+  /^фоновый плейлист не указан — добавьте его в настройках канала$/u,
+  /^(?:пришлите ссылку на трек|поддерживаются ссылки на треки) Яндекс Музыки(?: или VK)?(?:, либо «исполнитель — название»)?$/u,
+  /^(?:заказы сейчас закрыты|очередь переполнена \(\d+\)|у вас уже \d+ трек\(а\) в очереди, дождитесь их)$/u,
+  /^«.+» (?:недоступен для прослушивания|уже в очереди)$/u,
+  /^трек «.+» слишком длинный \(\d+:\d\d, максимум \d+:\d\d\)$/u,
+  /^(?:этот трек нельзя заказать|трек(?: по ссылке(?: VK)?)? не найден|можно заказать только один трек, а не плейлист)$/u,
+  /^(?:музыкальные сервисы не отвечают|(?:Яндекс Музыка|VK) не отвечает), попробуйте позже$/u,
+  /^(?:ссылки VK не работают — пришлите ссылку на |токен VK (?:недействителен или устарел|не подходит для музыки) — |VK (?:временно ограничил запросы,|требует подтвердить вход для этого токена|не даёт доступ к этому треку|отказал: ))/u
+];
+function isMusicMessage(message) {
+  const text = message.replace(/[\u200b\u2063\ufeff\u{e0000}]/gu, '').trim();
+  if (musicCommands.has(text.split(/\s+/, 1)[0].toLowerCase())) return true;
+  if (musicAnnouncements.has(text)) return true;
+  if (/^(?:Сейчас играет: .+ — .+ \((?:фоновый плейлист|заказал\(а\) .+?)\)|В очереди \d+: 1\. .+ — |Пропущено: .+ — .+\.$|Заказ музыки — награда «.+» за баллы канала: ссылка на трек )/u.test(text)) return true;
+  const reply = text.match(/^@[^,\s]+, (.+?)\.(?: Баллы (?:вернутся|возвращены)\.)?$/u);
+  if (reply) return musicReplyPatterns.some(pattern => pattern.test(reply[1]));
+  // The Twitch API sender cuts long messages at 500 UTF-16 code units.
+  return text.length >= 498 && /^(?:Сейчас играет: |В очереди \d+: 1\. |Пропущено: |Заказ музыки — награда «|@[^,\s]+, (?:добавлено: |ваш трек «|удалено из очереди: |музыку заказывают через награду «|трек «|«))/u.test(text);
+}
 function connect(){
  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=0}
  if(activeSocket&&(activeSocket.readyState===WebSocket.CONNECTING||activeSocket.readyState===WebSocket.OPEN))return;
@@ -196,7 +236,7 @@ function connect(){
    // Twitch sets source-room-id to the originating room for shared-chat relays.
    const fromOtherSharedRoom=Boolean(tags['source-room-id']&&tags['source-room-id']!==tags['room-id']);
    if(fromOtherSharedRoom)continue;
-   if(isChannelPointMessage(tags))continue;
+   if(isChannelPointMessage(tags)||isMusicMessage(m[2]))continue;
    rememberGameCommand(m[1],m[2],tags);
    if(!isBot(m[1])&&!isFamiliarCommandMessage(m[2])&&!isFamiliarReply(m[1],m[2],tags)){noteMessage(tags);add(tags['display-name']||m[1],m[2],tags)}
   }
@@ -208,7 +248,7 @@ function connect(){
  ws.onclose=()=>{clearInterval(watchdog);if(generation!==connectionGeneration)return;activeSocket=null;perfStats.reconnects++;if(!reconnectTimer)reconnectTimer=setTimeout(()=>{reconnectTimer=0;connect()},5000)};
 }
 if(q.get('demo')==='1'){const demo=[['Live_El','Добро пожаловать, мои котята! 💙',{badges:'broadcaster/1'}],['Каспер','Рыцари, встречаем гостей! ✨',{badges:'moderator/1'}],['Котёнок','Всем уютного стрима! 🐾',{}],['Matvey','Мяу! ❤️',{badges:'vip/1'}],['Лунный котик','Мяу! Я снова с вами 💜',{badges:'subscriber/1'}]];demo.forEach((a,i)=>setTimeout(()=>add(...a),i*650))}else if(/^[a-z0-9_]{1,25}$/.test(channel))connect();
-</script><script id="live-el-auto-updater" data-project="chat" data-version="c600e8b1d7cfb8cc">
+</script><script id="live-el-auto-updater" data-project="chat" data-version="1220d098f26bc3ca">
 (() => {
   'use strict';
 
