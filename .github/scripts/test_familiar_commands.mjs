@@ -33,7 +33,7 @@ const context = createContext({
 });
 const source = [
   between(html,'<script id="ranked-quests">','</script>',false),
-  between(html,'function level(d)','const artwork='),
+  between(html,'function level(d)','const aliases='),
   between(html,'const lunarKeeperName =','normalizeRoster(data);'),
   between(html,'function imperial(p)','// Standalone renderer'),
   between(html,'function inventory(d)','const bounds='),
