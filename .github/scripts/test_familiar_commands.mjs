@@ -1,9 +1,17 @@
 // Exercise the shipped Twitch dispatcher, economy and chat filter together.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createContext, runInContext, runInNewContext } from 'node:vm';
 
 const html = readFileSync('familiars.html', 'utf8');
+// Artwork is served from assets/ so OBS caches it and overlay updates only fetch code.
+function isWebpAsset(src) {
+  if (!/^assets\/familiars\/[a-z0-9-]+-[0-9a-f]{12}\.webp$/.test(src) || !existsSync(src)) return false;
+  const bytes = readFileSync(src);
+  return bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP';
+}
+assert.ok(!/data:image\//.test(html), 'familiars.html must not embed base64 images');
+for (const [path] of html.matchAll(/assets\/familiars\/[^"'\s)]+/g)) assert.ok(existsSync(path), 'Missing asset ' + path);
 const chatHtml = readFileSync('chat.html', 'utf8');
 function between(text, start, end, includeStart = true) {
   const at = text.indexOf(start), stop = text.indexOf(end, at + start.length);
@@ -257,7 +265,7 @@ console.log('Russian commands, shop prices and saves, privileges, bilingual help
 const sleepPoses = JSON.parse(between(html, 'const sleepPoses = ', ';\nconst sleepBounds', false));
 assert.deepEqual(Object.keys(sleepPoses).sort(), [...Object.keys(types), 'royal'].sort());
 assert.equal(new Set(Object.values(sleepPoses)).size, 10);
-for (const src of Object.values(sleepPoses)) assert.ok(src.startsWith('data:image/webp;base64,UklGR'));
+for (const src of Object.values(sleepPoses)) assert.ok(isWebpAsset(src), src);
 const sleepPets = new Map();
 const sleepTest = {
   pets:sleepPets, demo:false, isBot:()=>false, raidDamage:()=>7, sessionCooldowns:new Map(),
@@ -462,7 +470,7 @@ const prizes = Object.entries(accessories).filter(([,item])=>item.area);
 assert.equal(prizes.length,7);
 for (const [id,item] of prizes) {
   assert.ok(reader.d.owned.includes(id));
-  assert.ok(item.image.startsWith('data:image/webp;base64,'));
+  assert.ok(isWebpAsset(item.image), item.image);
   const description=send('otherreader','!стиль описание '+item.keyword);
   assert.ok(description.includes(item.description));
   assert.ok(filter.isFamiliarReply('game_bot','@otherreader, '+description));
