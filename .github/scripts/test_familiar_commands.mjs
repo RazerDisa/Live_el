@@ -693,3 +693,29 @@ console.log('Music commands and automatic replies bypass both overlays.');
   assert.ok(usage.share > 0 && usage.share < 0.01);
 }
 console.log('Storage compaction and inactive-viewer cleanup passed.');
+
+// Chat reconnects back off while Twitch stays unreachable and reset after a
+// successful login, and the admin panel learns when the next attempt is due.
+{
+  const sockets = [], timers = [], posted = [];
+  const context = {
+    readAuth:()=>({}), setInterval:()=>0, clearInterval:noop, channel:'live_el',
+    WebSocket:class { constructor() { sockets.push(this); } send() {} close() { this.onclose?.(); } },
+    setTimeout:(fn, ms) => timers.push([fn, ms]), liveWriter:true,
+    bc:{postMessage:m => posted.push(m)}, perfStats:{reconnects:0}, replyQueue:[],
+    sendPendingRaidNotices:noop, syncBeacon:noop, questMail:new Set(), queueQuestMail:noop,
+    isBot:()=>false, botName:name=>name.toLowerCase(), ownReplies:[], noteMessage:noop, chat:noop
+  };
+  runInNewContext(between(html,'const raidNoticePattern','function makeReplyLine') +
+    '\nlet authLogin,chatReady,chatSocket,connected;\n' +
+    between(html,'function isChannelPointMessage(', 'bc.onmessage=') + '\nconnect()', context);
+  const fail = () => { sockets.at(-1).onclose(); const [fn, ms] = timers.at(-1); fn(); return ms; };
+  assert.deepEqual([fail(), fail(), fail(), fail(), fail(), fail()], [5000, 10000, 20000, 40000, 60000, 60000]);
+  const retry = posted.filter(m => m.kind === 'status').at(-1);
+  assert.equal(retry.connected, false);
+  assert.ok(retry.retryAt > Date.now() + 55000);
+  sockets.at(-1).onmessage({data:':tmi.twitch.tv 001 justinfan :Welcome\r\n'});
+  assert.equal(posted.at(-1).connected, true);
+  assert.equal(fail(), 5000);
+  console.log('Chat reconnects back off from 5 to 60 seconds and reset after login.');
+}
