@@ -640,3 +640,56 @@ for (const client of [gameSocket,socket]) {
   assert.deepEqual(visible,regular);
 }
 console.log('Music commands and automatic replies bypass both overlays.');
+
+// Storage upkeep: compaction keeps the save format, and cleanup only removes viewers with nothing to lose.
+{
+  const storage = runInNewContext(between(html,'<script id="viewer-storage">','</script>',false) + '\nviewerStorage');
+  const hour = 3600000, day = 24 * hour, now = 1800000000000;
+  // Values created inside the VM have that realm's prototypes; compare plain copies.
+  const plain = value => JSON.parse(JSON.stringify(value));
+  const lv = d => Math.min(100, 1 + Math.floor(Math.sqrt(Math.max(0, Number(d.xp) || 0) / 50)));
+  const id = n => 'aaaaaaaa-bbbb-cccc-dddd-' + String(n).padStart(12, '0');
+  const roster = {
+    fresh: {login:'fresh', last:now - 5 * 60000, xp:0, style:'none',
+      questBook:{notes:[], recent:[id(1)], nextOffer:0, rest:0, current:null}, chronicle:{archive:[id(2)]}},
+    idle: {login:'idle', last:now - 2 * hour, xp:0, style:'none',
+      questBook:{notes:[], recent:[id(3), id(4)], nextOffer:0, rest:0, current:null}, chronicle:{archive:[id(5), id(6)], garden:[id(7)]}},
+    questing: {login:'questing', last:now - 2 * hour, xp:0, style:'none',
+      questBook:{notes:[], recent:[id(8)], nextOffer:0, rest:0, current:{id:'yarn', phase:'active', due:now + 1000, chance:50, gold:10, xp:26, fee:1, duration:30000, won:true}}},
+    $moonBeacon: {recent:[id(9)]}
+  };
+  assert.equal(storage.compact(roster, now), 1);
+  assert.deepEqual(plain(roster.idle.questBook.recent), []);
+  assert.deepEqual(plain(roster.idle.chronicle), {archive:['', ''], garden:['']});
+  assert.deepEqual(plain(roster.fresh.questBook.recent), [id(1)]);
+  assert.deepEqual(plain(roster.fresh.chronicle.archive), [id(2)]);
+  assert.deepEqual(plain(roster.questing.questBook.recent), [id(8)]);
+  assert.deepEqual(plain(roster.$moonBeacon.recent), [id(9)]);
+  assert.equal(storage.compact(roster, now), 0);
+  // Compacted records still pass the import validators and keep their page counts.
+  assert.ok(runInContext('validChronicle', context)(roster.idle.chronicle));
+  assert.ok(runInContext('rankedQuests.validBook', context)(roster.idle.questBook));
+
+  const old = now - 120 * day;
+  const viewers = {
+    newbie: {login:'newbie', last:old, xp:0, gold:31, style:'none'},
+    unknownAge: {login:'unknownage', last:0, xp:0, style:'none'},
+    recent: {login:'recent', last:now - 10 * day, xp:0, style:'none'},
+    levelled: {login:'levelled', last:old, xp:50 * 9, style:'none'},
+    shopper: {login:'shopper', last:old, xp:0, style:'none', owned:['crown']},
+    wearing: {login:'wearing', last:old, xp:0, style:'crown'},
+    reader: {login:'reader', last:old, xp:0, style:'none', chronicle:{archive:['']}},
+    waiting: {login:'waiting', last:old, xp:0, style:'none', questBook:{notes:[{text:'x', replyId:'', offer:false}], recent:[], nextOffer:0, rest:0, current:null}},
+    owner: {login:'live_el', last:old, xp:0, style:'none'},
+    admin: {login:'kr4v3r', last:old, xp:0, style:'none'},
+    onScreen: {login:'onscreen', last:old, xp:0, style:'none'},
+    $moonBeacon: {total:0}
+  };
+  assert.deepEqual(plain(storage.prunable(viewers, now, 90, 2, lv, key => key === 'onScreen')), ['newbie']);
+  assert.deepEqual(plain(storage.prunable(viewers, now, 90, 5, lv).sort()), ['levelled', 'newbie', 'onScreen']);
+  assert.deepEqual(plain(storage.prunable(viewers, now, 0, 2, lv)), []);
+  const usage = storage.usage(JSON.stringify(viewers), viewers);
+  assert.equal(usage.viewers, 11);
+  assert.ok(usage.share > 0 && usage.share < 0.01);
+}
+console.log('Storage compaction and inactive-viewer cleanup passed.');
